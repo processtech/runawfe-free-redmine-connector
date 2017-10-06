@@ -89,6 +89,10 @@ public abstract class AbstractCRUDRedmineHandler extends CommonParamBasedHandler
         return issue;
     }
 
+    protected Integer getIssueId() {
+        return intValue(issueMap.get("id"));
+    }
+
     // TODO может быть удобнее напрямую использовать issue.getStorage?
     protected void poppulateIssue(Issue issue, UserTypeMap issueMap, Set<IssueFieldType> fieldsToPoppulate) throws RedmineException {
         if (fieldsToPoppulate.contains(IssueFieldType.SUBJECT)) {

@@ -103,7 +103,6 @@ public class AttachFileIssueHandler extends AbstractCRUDRedmineHandler {
     protected void executeIssueAction(HandlerData handlerData) throws RedmineException {
         Objects.requireNonNull(handlerData);
 
-        Issue issue = getIssueFromDB(issueMap);
         List<IFileVariable> fileList = (List<IFileVariable>)handlerData.getInputParamValueNotNull(PARAM_FILES);
         Set<IFileVariable> set = new HashSet<IFileVariable>();
         
@@ -114,6 +113,6 @@ public class AttachFileIssueHandler extends AbstractCRUDRedmineHandler {
             }
         }
 
-        updateIssue(issue.getId(), set);
+        updateIssue(getIssueId(), set);
     }
 }
