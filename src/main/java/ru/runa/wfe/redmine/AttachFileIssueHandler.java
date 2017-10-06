@@ -59,9 +59,10 @@ public class AttachFileIssueHandler extends AbstractCRUDRedmineHandler {
         try {
             for (IFileVariable elem : files) {
                 byte []buffer = elem.getData();
+                String contentType = elem.getContentType();
                 tmp.add(attachmentManager.uploadAttachment(
                     elem.getName(),
-                    "application/ternary", 
+                    contentType != null ? contentType : "application/binary", 
                     new ByteArrayInputStream(buffer != null ? buffer : new byte[0]),
                     buffer != null ? buffer.length : 0));
             }
