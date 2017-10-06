@@ -8,7 +8,6 @@ import java.util.Objects;
 import java.util.Set;
 
 import java.io.ByteArrayInputStream;
-import java.io.InputStream;
 import java.io.IOException;
 
 import com.taskadapter.redmineapi.AttachmentManager;
@@ -18,7 +17,6 @@ import com.taskadapter.redmineapi.RedmineException;
 import com.taskadapter.redmineapi.bean.Attachment;
 import com.taskadapter.redmineapi.bean.Issue;
 
-import ru.runa.wfe.var.UserTypeMap;
 import ru.runa.wfe.var.file.IFileVariable;
 import ru.runa.wfe.extension.handler.HandlerData;
 
@@ -106,13 +104,11 @@ public class AttachFileIssueHandler extends AbstractCRUDRedmineHandler {
         Objects.requireNonNull(handlerData);
 
         Issue issue = getIssueFromDB(issueMap);
-        UserTypeMap fileMap = (UserTypeMap)handlerData.getInputParamValueNotNull(PARAM_FILES);
+        List<IFileVariable> fileList = (List<IFileVariable>)handlerData.getInputParamValueNotNull(PARAM_FILES);
         Set<IFileVariable> set = new HashSet<IFileVariable>();
         
-        for (Object obj : fileMap.values()) {
-            if ((obj != null) && (obj instanceof IFileVariable)) {
-                IFileVariable file = (IFileVariable)obj;
-                
+        for (IFileVariable file : fileList) {
+            if (file != null) {
                 if (file.getName() != null)
                     set.add(file);
             }
