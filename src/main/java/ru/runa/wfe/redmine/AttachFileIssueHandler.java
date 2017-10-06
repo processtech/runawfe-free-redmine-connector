@@ -90,7 +90,7 @@ public class AttachFileIssueHandler extends AbstractCRUDRedmineHandler {
         Objects.requireNonNull(fileSet);
         Objects.requireNonNull(redmineManager);
 		
-		AttachmentManager attachmentManager = redmineManager.getAttachmentManager();
+        AttachmentManager attachmentManager = redmineManager.getAttachmentManager();
         IssueManager issueManager = redmineManager.getIssueManager();
 		Issue issue = issueManager.getIssueById(issueId, Include.attachments);
         Collection<Attachment> collect = upload(fileSet, attachmentManager);
