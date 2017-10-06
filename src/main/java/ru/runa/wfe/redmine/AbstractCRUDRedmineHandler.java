@@ -31,6 +31,10 @@ public abstract class AbstractCRUDRedmineHandler extends CommonParamBasedHandler
     public static final String PARAM_NOTES = "notes";
     public static final String PARAM_ISSUE_FIELDS = "issueFields";
     public static final String PARAM_ID = "id";
+    public static final String PARAM_FILES = "files";
+    public static final String PARAM_COMMENT = "comment";
+    public static final String PARAM_HOURS = "hours";
+    public static final String PARAM_ACTIVITY_TYPE = "activityType";
 
     protected RedmineManager redmineManager;
     protected Project project;
