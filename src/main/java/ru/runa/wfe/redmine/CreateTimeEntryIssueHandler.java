@@ -6,7 +6,6 @@ import com.taskadapter.redmineapi.RedmineException;
 import com.taskadapter.redmineapi.RedmineManager;
 import com.taskadapter.redmineapi.TimeEntryManager;
 
-import com.taskadapter.redmineapi.bean.Issue;
 import com.taskadapter.redmineapi.bean.TimeEntry;
 import com.taskadapter.redmineapi.bean.TimeEntryFactory;
 
@@ -44,11 +43,10 @@ public class CreateTimeEntryIssueHandler extends AbstractCRUDRedmineHandler {
     protected void executeIssueAction(HandlerData handlerData) throws RedmineException {
         Objects.requireNonNull(handlerData);
 
-        Issue issue = getIssueFromDB(issueMap);
         String comment = (String)handlerData.getInputParamValueNotNull(PARAM_COMMENT);
         float hours = (Float)handlerData.getInputParamValueNotNull(PARAM_HOURS);
         String activityType = (String)handlerData.getInputParamValueNotNull(PARAM_ACTIVITY_TYPE);
 
-        addTimeEntry(issue.getId(), redmineUser, ActivityType.valueOf(activityType), comment, hours); 
+        addTimeEntry(getIssueId(), redmineUser, ActivityType.valueOf(activityType), comment, hours); 
     }
 }
