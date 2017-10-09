@@ -1,5 +1,7 @@
 package ru.runa.wfe.redmine;
 
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
@@ -7,9 +9,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 
-import java.io.ByteArrayInputStream;
-import java.io.IOException;
-
+import com.google.common.base.Throwables;
 import com.taskadapter.redmineapi.AttachmentManager;
 import com.taskadapter.redmineapi.Include;
 import com.taskadapter.redmineapi.IssueManager;
@@ -17,58 +17,49 @@ import com.taskadapter.redmineapi.RedmineException;
 import com.taskadapter.redmineapi.bean.Attachment;
 import com.taskadapter.redmineapi.bean.Issue;
 
-import ru.runa.wfe.var.file.IFileVariable;
 import ru.runa.wfe.extension.handler.HandlerData;
-
-import com.google.common.base.Throwables;
+import ru.runa.wfe.var.file.IFileVariable;
 
 public class AttachFileIssueHandler extends AbstractCRUDRedmineHandler {
 
-    private void remove(
-        Collection<Attachment> colect, 
-        AttachmentManager attachmentManager) 
-            throws RedmineException {
-        RedmineException    tmp = null;
-        
+    private void remove(Collection<Attachment> colect, AttachmentManager attachmentManager) throws RedmineException {
+        RedmineException tmp = null;
+
         Objects.requireNonNull(attachmentManager);
         Objects.requireNonNull(colect);
-        
+
         for (Attachment attachment : colect) {
             try {
-                if (attachment != null)
+                if (attachment != null) {
                     attachmentManager.delete(attachment.getId());
+                }
             } catch (RedmineException exc) {
                 tmp = exc;
             }
         }
-        
-        if (tmp != null)
+
+        if (tmp != null) {
             throw tmp;
+        }
     }
-	
-    private Collection<Attachment> upload(
-        Set<IFileVariable> files,
-        AttachmentManager attachmentManager) 
-            throws RedmineException {
+
+    private Collection<Attachment> upload(Set<IFileVariable> files, AttachmentManager attachmentManager) throws RedmineException {
         Objects.requireNonNull(files);
         Objects.requireNonNull(attachmentManager);
-		
+
         Collection<Attachment> res = null;
         Collection<Attachment> tmp = new ArrayList<Attachment>();
-        
+
         try {
             for (IFileVariable elem : files) {
-                byte []buffer = elem.getData();
+                byte[] buffer = elem.getData();
                 String contentType = elem.getContentType();
-                tmp.add(attachmentManager.uploadAttachment(
-                    elem.getName(),
-                    contentType != null ? contentType : "application/binary", 
-                    new ByteArrayInputStream(buffer != null ? buffer : new byte[0]),
-                    buffer != null ? buffer.length : 0));
+                tmp.add(attachmentManager.uploadAttachment(elem.getName(), contentType != null ? contentType : "application/binary",
+                        new ByteArrayInputStream(buffer != null ? buffer : new byte[0]), buffer != null ? buffer.length : 0));
             }
 
             res = tmp;
-            tmp = null;			
+            tmp = null;
         } catch (IOException exc) {
             Throwables.propagate(exc);
         } finally {
@@ -80,37 +71,36 @@ public class AttachFileIssueHandler extends AbstractCRUDRedmineHandler {
 
         return res;
     }
-	
-    private void updateIssue(
-        Integer issueId, 
-        Set<IFileVariable> fileSet) 
-            throws RedmineException {
+
+    private void updateIssue(Integer issueId, Set<IFileVariable> fileSet) throws RedmineException {
         Objects.requireNonNull(issueId);
         Objects.requireNonNull(fileSet);
         Objects.requireNonNull(redmineManager);
-		
+
         AttachmentManager attachmentManager = redmineManager.getAttachmentManager();
         IssueManager issueManager = redmineManager.getIssueManager();
         Issue issue = issueManager.getIssueById(issueId, Include.attachments);
         Collection<Attachment> collect = upload(fileSet, attachmentManager);
-        
+
         if ((collect != null) && (collect.size() > 0)) {
             issue.addAttachments(collect);
             issueManager.update(issue);
         }
     }
 
+    @SuppressWarnings("unchecked")
     @Override
     protected void executeIssueAction(HandlerData handlerData) throws RedmineException {
         Objects.requireNonNull(handlerData);
 
-        List<IFileVariable> fileList = (List<IFileVariable>)handlerData.getInputParamValueNotNull(PARAM_FILES);
+        List<IFileVariable> fileList = (List<IFileVariable>) handlerData.getInputParamValueNotNull(PARAM_FILES);
         Set<IFileVariable> set = new HashSet<IFileVariable>();
-        
+
         for (IFileVariable file : fileList) {
             if (file != null) {
-                if (file.getName() != null)
+                if (file.getName() != null) {
                     set.add(file);
+                }
             }
         }
 

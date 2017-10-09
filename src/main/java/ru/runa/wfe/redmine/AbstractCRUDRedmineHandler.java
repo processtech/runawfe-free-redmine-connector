@@ -4,14 +4,6 @@ import java.util.Date;
 import java.util.List;
 import java.util.Set;
 
-import ru.runa.wfe.commons.TypeConversionUtil;
-import ru.runa.wfe.extension.handler.CommonParamBasedHandler;
-import ru.runa.wfe.extension.handler.HandlerData;
-import ru.runa.wfe.var.UserTypeMap;
-import ru.runa.wfe.var.format.LongFormat;
-import ru.runa.wfe.var.format.StringFormat;
-import ru.runa.wfe.var.format.VariableFormat;
-
 import com.google.common.base.Strings;
 import com.google.common.collect.Sets;
 import com.taskadapter.redmineapi.RedmineException;
@@ -23,6 +15,14 @@ import com.taskadapter.redmineapi.bean.IssueStatus;
 import com.taskadapter.redmineapi.bean.Project;
 import com.taskadapter.redmineapi.bean.TrackerFactory;
 import com.taskadapter.redmineapi.bean.User;
+
+import ru.runa.wfe.commons.TypeConversionUtil;
+import ru.runa.wfe.extension.handler.CommonParamBasedHandler;
+import ru.runa.wfe.extension.handler.HandlerData;
+import ru.runa.wfe.var.UserTypeMap;
+import ru.runa.wfe.var.format.LongFormat;
+import ru.runa.wfe.var.format.StringFormat;
+import ru.runa.wfe.var.format.VariableFormat;
 
 public abstract class AbstractCRUDRedmineHandler extends CommonParamBasedHandler {
     public static final String PARAM_USERNAME = "username";
