@@ -1,12 +1,10 @@
 package ru.runa.wfe.redmine;
 
-import java.util.Arrays;
-import java.util.Set;
-
 import com.google.common.collect.Sets;
 import com.taskadapter.redmineapi.RedmineException;
 import com.taskadapter.redmineapi.bean.Issue;
-
+import java.util.Arrays;
+import java.util.Set;
 import ru.runa.wfe.extension.handler.HandlerData;
 
 public class UpdateIssueHandler extends AbstractCRUDRedmineHandler {
@@ -36,7 +34,9 @@ public class UpdateIssueHandler extends AbstractCRUDRedmineHandler {
         }
 
         poppulateIssue(issue, issueMap, fieldsToPoppulate);
+        redmineManager.setOnBehalfOfUser(getRedmineUser());
         redmineManager.getIssueManager().update(issue);
+        redmineManager.setOnBehalfOfUser(null);
     }
 
 }

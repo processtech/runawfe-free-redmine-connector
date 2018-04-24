@@ -1,12 +1,10 @@
 package ru.runa.wfe.redmine;
 
-import java.util.Objects;
-
 import com.taskadapter.redmineapi.RedmineException;
 import com.taskadapter.redmineapi.TimeEntryManager;
 import com.taskadapter.redmineapi.bean.TimeEntry;
 import com.taskadapter.redmineapi.bean.TimeEntryFactory;
-
+import java.util.Objects;
 import ru.runa.wfe.commons.TypeConversionUtil;
 import ru.runa.wfe.extension.handler.HandlerData;
 
@@ -27,7 +25,10 @@ public class CreateTimeEntryIssueHandler extends AbstractCRUDRedmineHandler {
         entry.setActivityId(activityId);
         entry.setComment(comment);
 
-        return timeEntryManager.createTimeEntry(entry);
+        redmineManager.setOnBehalfOfUser(getRedmineUser());
+        entry = timeEntryManager.createTimeEntry(entry);
+        redmineManager.setOnBehalfOfUser(null);
+        return entry;
     }
 
     @Override

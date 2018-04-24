@@ -1,9 +1,5 @@
 package ru.runa.wfe.redmine;
 
-import java.util.Date;
-import java.util.List;
-import java.util.Set;
-
 import com.google.common.base.Strings;
 import com.google.common.collect.Sets;
 import com.taskadapter.redmineapi.RedmineException;
@@ -15,7 +11,9 @@ import com.taskadapter.redmineapi.bean.IssueStatus;
 import com.taskadapter.redmineapi.bean.Project;
 import com.taskadapter.redmineapi.bean.TrackerFactory;
 import com.taskadapter.redmineapi.bean.User;
-
+import java.util.Date;
+import java.util.List;
+import java.util.Set;
 import ru.runa.wfe.commons.TypeConversionUtil;
 import ru.runa.wfe.extension.handler.CommonParamBasedHandler;
 import ru.runa.wfe.extension.handler.HandlerData;
@@ -55,6 +53,10 @@ public abstract class AbstractCRUDRedmineHandler extends CommonParamBasedHandler
         return ((Long) data).intValue();
     }
 
+    protected String getRedmineUser() {
+        return redmineUser;
+    }
+
     @Override
     protected void executeAction(HandlerData handlerData) throws Exception {
         redmineUser = handlerData.getInputParamValueNotNull(PARAM_USERNAME);
@@ -62,8 +64,6 @@ public abstract class AbstractCRUDRedmineHandler extends CommonParamBasedHandler
         issueMap = handlerData.getInputParamValue(PARAM_ISSUE);
 
         redmineManager = RedmineManagerFactory.createWithApiKey(redmineUri, apiAccessKey);
-        redmineManager.setOnBehalfOfUser(redmineUser);
-
         project = redmineManager.getProjectManager().getProjectByKey(projectName);
 
         executeIssueAction(handlerData);
