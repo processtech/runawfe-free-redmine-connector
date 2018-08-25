@@ -1,5 +1,12 @@
 package ru.runa.wfe.redmine;
 
+import com.google.common.base.Throwables;
+import com.taskadapter.redmineapi.AttachmentManager;
+import com.taskadapter.redmineapi.Include;
+import com.taskadapter.redmineapi.IssueManager;
+import com.taskadapter.redmineapi.RedmineException;
+import com.taskadapter.redmineapi.bean.Attachment;
+import com.taskadapter.redmineapi.bean.Issue;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -8,15 +15,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
-
-import com.google.common.base.Throwables;
-import com.taskadapter.redmineapi.AttachmentManager;
-import com.taskadapter.redmineapi.Include;
-import com.taskadapter.redmineapi.IssueManager;
-import com.taskadapter.redmineapi.RedmineException;
-import com.taskadapter.redmineapi.bean.Attachment;
-import com.taskadapter.redmineapi.bean.Issue;
-
 import ru.runa.wfe.extension.handler.HandlerData;
 import ru.runa.wfe.var.file.IFileVariable;
 
@@ -103,7 +101,8 @@ public class AttachFileIssueHandler extends AbstractCRUDRedmineHandler {
                 }
             }
         }
-
+        redmineManager.setOnBehalfOfUser(getRedmineUser());
         updateIssue(getIssueId(), set);
+        redmineManager.setOnBehalfOfUser(null);
     }
 }
