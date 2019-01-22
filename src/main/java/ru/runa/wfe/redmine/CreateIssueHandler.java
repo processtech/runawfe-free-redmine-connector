@@ -4,7 +4,7 @@ import com.taskadapter.redmineapi.RedmineException;
 import com.taskadapter.redmineapi.bean.Issue;
 import ru.runa.wfe.extension.handler.HandlerData;
 
-public class CreateIssueHandler extends AbstractCRUDRedmineHandler {
+public class CreateIssueHandler extends AbstractCrudRedmineHandler {
 
     @Override
     protected void executeIssueAction(HandlerData handlerData) throws RedmineException {

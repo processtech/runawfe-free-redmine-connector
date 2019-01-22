@@ -1,0 +1,741 @@
+package ru.runa.wfe.redmine;
+
+import com.google.common.base.Strings;
+import com.google.common.collect.Lists;
+import com.taskadapter.redmineapi.Include;
+import com.taskadapter.redmineapi.RedmineException;
+import com.taskadapter.redmineapi.RedmineManager;
+import com.taskadapter.redmineapi.RedmineManagerFactory;
+import com.taskadapter.redmineapi.bean.Issue;
+import com.taskadapter.redmineapi.bean.IssueFactory;
+import com.taskadapter.redmineapi.bean.IssuePriority;
+import com.taskadapter.redmineapi.bean.IssueStatus;
+import com.taskadapter.redmineapi.bean.Project;
+import com.taskadapter.redmineapi.bean.TimeEntry;
+import com.taskadapter.redmineapi.bean.TimeEntryActivity;
+import com.taskadapter.redmineapi.bean.TimeEntryFactory;
+import com.taskadapter.redmineapi.bean.Tracker;
+import com.taskadapter.redmineapi.bean.User;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.util.Date;
+import java.util.List;
+import java.util.Map;
+import org.apache.commons.lang.NotImplementedException;
+import org.apache.poi.hssf.usermodel.HSSFWorkbook;
+import org.apache.poi.ss.usermodel.Cell;
+import org.apache.poi.ss.usermodel.Row;
+import org.apache.poi.ss.usermodel.Sheet;
+import org.apache.poi.ss.usermodel.Workbook;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
+import ru.runa.wfe.extension.handler.CommonParamBasedHandler;
+import ru.runa.wfe.extension.handler.HandlerData;
+import ru.runa.wfe.extension.handler.ParamDef;
+import ru.runa.wfe.var.UserType;
+import ru.runa.wfe.var.UserTypeMap;
+import ru.runa.wfe.var.VariableDefinition;
+import ru.runa.wfe.var.dto.WfVariable;
+import ru.runa.wfe.var.format.ListFormat;
+import ru.runa.wfe.var.format.VariableFormat;
+
+public class RedmineHandler extends CommonParamBasedHandler {
+    
+    private static final String CURRENT_USER = "currentUser";
+    private static final String REDMINE_API_ACCESS_KEY = "redmineApiAccessKey";
+    private static final String REDMINE_URL = "redmineUrl";
+    
+    private static final String INPUT_PARAM_ACTIVITY = "activity";
+    private static final String INPUT_PARAM_PARAMS = "params";
+    private static final String INPUT_PARAM_EXCEL_FILE = "excelFile";
+    private static final String OUTPUT_PARAM_RESULT = "result";
+
+    private static final String DOT = ".";
+    private static final String ID = "id";
+    private static final String NAME = "name";
+    private static final String FULL_NAME = "fullName";
+    private static final String LABEL = "label";
+    private static final String DEFAULT_STATUS = "defaultStatus";
+    private static final String CLOSED = "closed";
+    private static final String DEFAULT = "default";
+
+    private RedmineManager redmineManager;
+    private String currentUserLogin;
+    private UserTypeMap config;
+    private Activities activity;
+    private UserTypeMap parameters;
+    private String excelFile;
+
+    private ParamDef resultDef;
+    private WfVariable resultVariable;
+    private VariableDefinition resultVariableDefinition;
+    private VariableFormat resultVariableFormat;
+
+    @Override
+    protected void executeAction(HandlerData handlerData) throws Exception {
+        config = handlerData.getInputParamValue("config");
+        if (config != null) {
+            redmineManager = RedmineManagerFactory.createWithApiKey((String) config.get(REDMINE_URL), (String) config.get(REDMINE_API_ACCESS_KEY));
+            currentUserLogin = (String) config.get(CURRENT_USER);
+        }
+        activity = Activities.valueOf((String) handlerData.getInputParamValueNotNull(INPUT_PARAM_ACTIVITY));
+        parameters = handlerData.getInputParamValue(INPUT_PARAM_PARAMS);
+        excelFile = handlerData.getInputParamValue(INPUT_PARAM_EXCEL_FILE);
+
+        Map<String, ParamDef> outputParams = handlerData.getOutputParams();
+        if (outputParams.size() > 0) {
+            resultDef = handlerData.getOutputParamNotNull(OUTPUT_PARAM_RESULT);
+            resultVariable = handlerData.getVariableProvider().getVariable(resultDef.getVariableName());
+            resultVariableDefinition = resultVariable.getDefinition();
+            resultVariableFormat = resultVariableDefinition.getFormatNotNull();
+        }
+
+        Object result = null;
+        switch (activity) {
+        case getActivities:
+            result = getActivities();
+            break;
+        case getActivityLabels:
+            result = getActivityLabels();
+            break;
+        case getActivityIdByLabel:
+            result = getActivityIdByLabel();
+            break;
+        case getCurrentUser:
+            result = getCurrentUser();
+            break;
+        case getUserById:
+            result = getUserById();
+            break;
+        case getUsers:
+            result = getUsers();
+            break;
+        case getUserLogins:
+            result = getUserLogins();
+            break;
+        case getProjects:
+            result = getProjects();
+            break;
+        case getProjectNames:
+            result = getProjectNames();
+            break;
+        case getIssuePriorities:
+            result = getIssuePriorities();
+            break;
+        case getIssuePriorityNames:
+            result = getIssuePriorityNames();
+            break;
+        case getStatuses:
+            result = getStatuses();
+            break;
+        case getStatusNames:
+            result = getStatusNames();
+            break;
+        case getTrackers:
+            result = getTrackers();
+            break;
+        case getTrackerNames:
+            result = getTrackerNames();
+            break;
+        case createIssue:
+            result = createIssue();
+            break;
+        case getIssueById:
+            result = getIssueById();
+            break;
+        case updateIssue:
+            updateIssue();
+            break;
+        case deleteIssue:
+            deleteIssue();
+            break;
+        case uploadAttachment:
+            result = uploadAttachment();
+            break;
+        case getTimeEntryActivities:
+            result = getTimeEntryActivities();
+            break;
+        case getTimeEntryActivityNames:
+            result = getTimeEntryActivityNames();
+            break;
+        case createTimeEntry:
+            result = createTimeEntry();
+            break;
+        case getTimeEntry:
+            result = getTimeEntry();
+            break;
+        case getTimeEntriesForIssue:
+            result = getTimeEntriesForIssue();
+            break;
+        case getTimeEntries:
+            result = getTimeEntries();
+            break;
+        case updateTimeEntry:
+            updateTimeEntry();
+            break;
+        case deleteTimeEntry:
+            deleteTimeEntry();
+            break;
+        default:
+            throw new NotImplementedException("Activity " + activity.name() + " not implemented.");
+        }
+        if (result != null) {
+            handlerData.setOutputParam(OUTPUT_PARAM_RESULT, result);
+        }
+    }
+
+    private void deleteTimeEntry() throws Exception {
+        // TODO
+    }
+
+    private void updateTimeEntry() throws Exception {
+        // TODO
+    }
+
+    private List<UserTypeMap> getTimeEntries() throws Exception {
+        List<UserTypeMap> result = Lists.newArrayList();
+        // TODO
+        save(result);
+        return result;
+    }
+
+    private List<UserTypeMap> getTimeEntriesForIssue() throws Exception {
+        List<UserTypeMap> result = Lists.newArrayList();
+        for (TimeEntry entry : redmineManager.getTimeEntryManager().getTimeEntriesForIssue(asInteger(parameters.get(Issue.DATABASE_ID.getName())))) {
+            result.add(asUserTypeMap(entry));
+        }
+        save(result);
+        return result;
+    }
+
+    private List<UserTypeMap> getTimeEntry() throws Exception {
+        List<UserTypeMap> result = Lists.newArrayList();
+        // TODO
+        save(result);
+        return result;
+    }
+
+    private List<UserTypeMap> createTimeEntry() throws Exception {
+        List<UserTypeMap> result = Lists.newArrayList();
+        TimeEntry entry = asTimeEntry(parameters, null);
+        redmineManager.setOnBehalfOfUser(entry.getUserName());
+        result.add(asUserTypeMap(redmineManager.getTimeEntryManager().createTimeEntry(entry)));
+        redmineManager.setOnBehalfOfUser(null);
+        save(result);
+        return result;
+    }
+
+    private TimeEntry asTimeEntry(UserTypeMap utm, TimeEntry entry) throws RedmineException {
+        if (entry == null) {
+            entry = TimeEntryFactory.create();
+        }
+        entry.setHours(asFloat(utm.get(TimeEntry.HOURS.getName())));
+        entry.setComment((String) utm.get(TimeEntry.COMMENT.getName()));
+        entry.setIssueId(asInteger(utm.get(TimeEntry.ISSUE_ID.getName())));
+        String projectName = (String) utm.get(TimeEntry.PROJECT_NAME.getName());
+        entry.setProjectId(getProjectByName(projectName).getId());
+        String activityName = (String) utm.get(TimeEntry.ACTIVITY_NAME.getName());
+        entry.setActivityId(getTimeEntryActivityByName(activityName).getId());
+        User user = getUserByLogin((String) utm.get(TimeEntry.USER_NAME.getName()));
+        entry.setUserId(user.getId());
+        entry.setUserName(user.getLogin());
+        entry.setCreatedOn((Date) utm.get(TimeEntry.CREATED_ON.getName()));
+        entry.setSpentOn((Date) utm.get(TimeEntry.SPENT_ON.getName()));
+        entry.setUpdatedOn((Date) utm.get(TimeEntry.UPDATED_ON.getName()));
+        return entry;
+    }
+
+    private TimeEntryActivity getTimeEntryActivityByName(String name) throws RedmineException {
+        for (TimeEntryActivity activity : redmineManager.getTimeEntryManager().getTimeEntryActivities()) {
+            if (activity.getName().equals(name)) {
+                return activity;
+            }
+        }
+        throw new RedmineException("TimeEntryActivity '" + name + "' not found");
+    }
+
+    private UserTypeMap asUserTypeMap(TimeEntry entry) {
+        UserType userType = ((ListFormat) resultVariableFormat).getComponentUserType(0);
+        UserTypeMap utm = new UserTypeMap(userType);
+        utm.put(TimeEntry.DATABASE_ID.getName(), entry.getId());
+        utm.put(TimeEntry.HOURS.getName(), entry.getHours());
+        utm.put(TimeEntry.COMMENT.getName(), entry.getComment());
+        utm.put(TimeEntry.ISSUE_ID.getName(), entry.getIssueId());
+        utm.put(TimeEntry.PROJECT_ID.getName(), entry.getProjectId());
+        utm.put(TimeEntry.PROJECT_NAME.getName(), entry.getProjectName());
+        utm.put(TimeEntry.ACTIVITY_ID.getName(), entry.getActivityId());
+        utm.put(TimeEntry.ACTIVITY_NAME.getName(), entry.getActivityName());
+        utm.put(TimeEntry.USER_ID.getName(), entry.getUserId());
+        utm.put(TimeEntry.USER_NAME.getName(), entry.getUserName());
+        utm.put(TimeEntry.CREATED_ON.getName(), entry.getCreatedOn());
+        utm.put(TimeEntry.SPENT_ON.getName(), entry.getSpentOn());
+        utm.put(TimeEntry.UPDATED_ON.getName(), entry.getUpdatedOn());
+        return utm;
+    }
+
+    private List<String> getTimeEntryActivityNames() throws Exception {
+        List<String> result = Lists.newArrayList();
+        for (TimeEntryActivity activity : redmineManager.getTimeEntryManager().getTimeEntryActivities()) {
+            result.add(activity.getName());
+        }
+        return result;
+    }
+
+    private List<UserTypeMap> getTimeEntryActivities() throws Exception {
+        List<UserTypeMap> result = Lists.newArrayList();
+        for (TimeEntryActivity activity : redmineManager.getTimeEntryManager().getTimeEntryActivities()) {
+            result.add(asUserTypeMap(activity));
+        }
+        save(result);
+        return result;
+    }
+
+    private UserTypeMap asUserTypeMap(TimeEntryActivity activity) {
+        UserType userType = ((ListFormat) resultVariableFormat).getComponentUserType(0);
+        UserTypeMap utm = new UserTypeMap(userType);
+        utm.put(ID, activity.getId());
+        utm.put(NAME, activity.getName());
+        utm.put(DEFAULT, activity.isDefault());
+        return utm;
+    }
+
+    private List<UserTypeMap> uploadAttachment() throws Exception {
+        List<UserTypeMap> result = Lists.newArrayList();
+        // TODO
+        save(result);
+        return result;
+    }
+
+    private void deleteIssue() throws Exception {
+        redmineManager.getIssueManager().deleteIssue(asInteger(parameters.get(Issue.DATABASE_ID.getName())));
+    }
+
+    private void updateIssue() throws Exception {
+        Issue issue = getIssueById(asInteger(parameters.get(Issue.DATABASE_ID.getName())));
+        redmineManager.setOnBehalfOfUser(currentUserLogin);
+        redmineManager.getIssueManager().update(asIssue(parameters, issue));
+        redmineManager.setOnBehalfOfUser(null);
+    }
+
+    private List<UserTypeMap> getIssueById() throws Exception {
+        return Lists.newArrayList(asUserTypeMap(getIssueById(asInteger(parameters.get(Issue.DATABASE_ID.getName())))));
+    }
+    
+    private Issue getIssueById(int id) throws RedmineException {
+        return redmineManager.getIssueManager().getIssueById(id, Include.journals, Include.attachments, Include.changesets);
+    }
+
+    private UserTypeMap asUserTypeMap(Issue issue) {
+        UserType userType = ((ListFormat) resultVariableFormat).getComponentUserType(0);
+        UserTypeMap utm = new UserTypeMap(userType);
+        utm.put(Issue.DATABASE_ID.getName(), issue.getId());
+        utm.put(Issue.PARENT_ID.getName(), issue.getParentId());
+        utm.put(Issue.PROJECT_ID.getName(), issue.getProjectId());
+        utm.put(Issue.PROJECT_NAME.getName(), issue.getProjectName());
+        utm.put(Issue.SUBJECT.getName(), issue.getSubject());
+        utm.put(Issue.DESCRIPTION.getName(), issue.getDescription());
+        utm.put(Issue.STATUS_ID.getName(), issue.getStatusId());
+        utm.put(Issue.STATUS_NAME.getName(), issue.getStatusName());
+        utm.put(Issue.PRIORITY_ID.getName(), issue.getPriorityId());
+        utm.put(Issue.PRIORITY_TEXT.getName(), issue.getPriorityText());
+        utm.put(Issue.ASSIGNEE_ID.getName(), issue.getAssigneeId());
+        utm.put(Issue.ASSIGNEE_NAME.getName(), issue.getAssigneeName());
+        utm.put(Issue.START_DATE.getName(), issue.getStartDate());
+        utm.put(Issue.DUE_DATE.getName(), issue.getDueDate());
+        utm.put(Issue.DONE_RATIO.getName(), issue.getDoneRatio());
+        utm.put(Issue.ESTIMATED_HOURS.getName(), issue.getEstimatedHours());
+        utm.put(Issue.SPENT_HOURS.getName(), issue.getSpentHours());
+        utm.put(Issue.AUTHOR_ID.getName(), issue.getAuthorId());
+        utm.put(Issue.AUTHOR_NAME.getName(), issue.getAuthorName());
+        utm.put(Issue.CREATED_ON.getName(), issue.getCreatedOn());
+        utm.put(Issue.UPDATED_ON.getName(), issue.getUpdatedOn());
+        utm.put(Issue.CLOSED_ON.getName(), issue.getClosedOn());
+        Tracker tracker = issue.getTracker();
+        if (tracker != null) {
+            utm.put(Issue.TRACKER.getName() + DOT + ID, tracker.getId());
+            utm.put(Issue.TRACKER.getName() + DOT + NAME, tracker.getName());
+        }
+        // TODO utm.put(Issue.JOURNALS.getName(), issue.getJournals());
+        // TODO utm.put(Issue.CHANGESETS.getName(), issue.getChangesets());
+        // TODO utm.put(Issue.ATTACHMENTS.getName(), issue.getAttachments());
+        // TODO utm.put("pullRequest", issue.getCustomFieldByName("pullRequest"));
+        return utm;
+    }
+
+    private List<UserTypeMap> createIssue() throws Exception {
+        redmineManager.setOnBehalfOfUser(currentUserLogin);
+        Issue newIssue = redmineManager.getIssueManager().createIssue(asIssue(parameters, null));
+        redmineManager.setOnBehalfOfUser(null);
+        return Lists.newArrayList(asUserTypeMap(newIssue));
+    }
+
+    private Issue asIssue(UserTypeMap utm, Issue issue) throws RedmineException {
+        Project project = getProjectByName((String) utm.get(Issue.PROJECT_NAME.getName()));
+        if (issue == null) {
+            issue = IssueFactory.create(project.getId(), (String) utm.get(Issue.SUBJECT.getName()));
+        }
+        issue.setParentId(asInteger(utm.get(Issue.PARENT_ID.getName())));
+        issue.setDescription((String) utm.get(Issue.DESCRIPTION.getName()));
+        issue.setStatusId(asInteger(utm.get(Issue.STATUS_ID.getName())));
+        issue.setStatusName((String) utm.get(Issue.STATUS_NAME.getName()));
+        Object value = utm.get(Issue.PRIORITY_ID.getName());
+        if (value == null) {
+            String name = (String) utm.get(Issue.PRIORITY_TEXT.getName());
+            if (name != null) {
+                value = getIssuePriorityByName(name).getId();
+            } else {
+                throw new RedmineException("IssuePriority undefined");
+            }
+        }
+        issue.setPriorityId(asInteger(value));
+        value = utm.get(Issue.ASSIGNEE_ID.getName());
+        if (value == null) {
+            String name = (String) utm.get(Issue.ASSIGNEE_NAME.getName());
+            if (name != null) {
+                value = getUserByLogin(name).getId();
+            } else {
+                throw new RedmineException("Assignee undefined");
+            }
+        }
+        issue.setAssigneeId(asInteger(value));
+        issue.setAssigneeName((String) utm.get(Issue.ASSIGNEE_NAME.getName()));
+        issue.setStartDate((Date) utm.get(Issue.START_DATE.getName()));
+        issue.setDueDate((Date) utm.get(Issue.DUE_DATE.getName()));
+        issue.setDoneRatio(asInteger(utm.get(Issue.DONE_RATIO.getName())));
+        issue.setEstimatedHours(asFloat(utm.get(Issue.ESTIMATED_HOURS.getName())));
+        issue.setSpentHours(asFloat(utm.get(Issue.SPENT_HOURS.getName())));
+        issue.setAuthorId(asInteger(utm.get(Issue.AUTHOR_ID.getName())));
+        issue.setAuthorName((String) utm.get(Issue.AUTHOR_NAME.getName()));
+        issue.setCreatedOn((Date) utm.get(Issue.CREATED_ON.getName()));
+        issue.setUpdatedOn((Date) utm.get(Issue.UPDATED_ON.getName()));
+        issue.setClosedOn((Date) utm.get(Issue.CLOSED_ON.getName()));
+        String trackerName = (String) utm.get(Issue.TRACKER.getName() + DOT + NAME);
+        if (trackerName != null) {
+            issue.setTracker(project.getTrackerByName(trackerName));
+        }
+        // TODO issue.addJournals(journals);
+        // TODO issue.addChangesets(changesets);
+        // TODO issue.addAttachments(attachments);
+        // TODO issue.addCustomField(pullRequest);
+        return issue;
+    }
+    
+    private Float asFloat(Object value) {
+        if (value != null && value instanceof Double) {
+            return ((Double) value).floatValue();
+        }
+        return null;
+    }
+    
+    private Integer asInteger(Object value) {
+        if (value != null) {
+            if (value instanceof Long) {
+                return ((Long) value).intValue();
+            } else if (value instanceof Integer) {
+                return (Integer) value;
+            }
+        }
+        return null;
+    }
+    
+    private Project getProjectByName(String name) throws RedmineException {
+        for (Project project : redmineManager.getProjectManager().getProjects()) {
+            if (project.getName().equals(name)) {
+                return project;
+            }
+        }
+        throw new RedmineException("Project '" + name + "' not found");
+    }
+
+    private List<String> getTrackerNames() throws Exception {
+        List<String> result = Lists.newArrayList();
+        for (Tracker tracker : redmineManager.getIssueManager().getTrackers()) {
+            result.add(tracker.getName());
+        }
+        return result;
+    }
+
+    private List<UserTypeMap> getTrackers() throws Exception {
+        List<UserTypeMap> result = Lists.newArrayList();
+        for (Tracker tracker : redmineManager.getIssueManager().getTrackers()) {
+            result.add(asUserTypeMap(tracker));
+        }
+        save(result);
+        return result;
+    }
+
+    private UserTypeMap asUserTypeMap(Tracker tracker) {
+        UserType userType = ((ListFormat) resultVariableFormat).getComponentUserType(0);
+        UserTypeMap utm = new UserTypeMap(userType);
+        utm.put(ID, tracker.getId());
+        utm.put(NAME, tracker.getName());
+        return utm;
+    }
+
+    private List<String> getStatusNames() throws Exception {
+        List<String> result = Lists.newArrayList();
+        for (IssueStatus status : redmineManager.getIssueManager().getStatuses()) {
+            result.add(status.getName());
+        }
+        return result;
+    }
+
+    private List<UserTypeMap> getStatuses() throws Exception {
+        List<UserTypeMap> result = Lists.newArrayList();
+        for (IssueStatus status : redmineManager.getIssueManager().getStatuses()) {
+            result.add(asUserTypeMap(status));
+        }
+        save(result);
+        return result;
+    }
+
+    private UserTypeMap asUserTypeMap(IssueStatus priority) {
+        UserType userType = ((ListFormat) resultVariableFormat).getComponentUserType(0);
+        UserTypeMap utm = new UserTypeMap(userType);
+        utm.put(ID, priority.getId());
+        utm.put(NAME, priority.getName());
+        utm.put(CLOSED, priority.isClosed());
+        utm.put(DEFAULT_STATUS, priority.isDefaultStatus());
+        return utm;
+    }
+
+    private List<String> getIssuePriorityNames() throws Exception {
+        List<String> result = Lists.newArrayList();
+        for (IssuePriority priority : redmineManager.getIssueManager().getIssuePriorities()) {
+            result.add(priority.getName());
+        }
+        return result;
+    }
+
+    private IssuePriority getIssuePriorityByName(String name) throws RedmineException {
+        for (IssuePriority priority : redmineManager.getIssueManager().getIssuePriorities()) {
+            if (priority.getName().equals(name)) {
+                return priority;
+            }
+        }
+        throw new RedmineException("IssuePriority '" + name + "' not found");
+    }
+
+    private List<UserTypeMap> getIssuePriorities() throws Exception {
+        List<UserTypeMap> result = Lists.newArrayList();
+        for (IssuePriority priority : redmineManager.getIssueManager().getIssuePriorities()) {
+            result.add(asUserTypeMap(priority));
+        }
+        save(result);
+        return result;
+    }
+
+    private UserTypeMap asUserTypeMap(IssuePriority priority) {
+        UserType userType = ((ListFormat) resultVariableFormat).getComponentUserType(0);
+        UserTypeMap utm = new UserTypeMap(userType);
+        utm.put(ID, priority.getId());
+        utm.put(NAME, priority.getName());
+        utm.put(DEFAULT, priority.isDefault());
+        return utm;
+    }
+
+    private List<String> getProjectNames() throws Exception {
+        List<String> result = Lists.newArrayList();
+        for (Project project : redmineManager.getProjectManager().getProjects()) {
+            result.add(project.getName());
+        }
+        return result;
+    }
+
+    private List<UserTypeMap> getProjects() throws Exception {
+        List<UserTypeMap> result = Lists.newArrayList();
+        for (Project project : redmineManager.getProjectManager().getProjects()) {
+            result.add(asUserTypeMap(project));
+        }
+        save(result);
+        return result;
+    }
+
+    private UserTypeMap asUserTypeMap(Project project) {
+        UserType userType = ((ListFormat) resultVariableFormat).getComponentUserType(0);
+        UserTypeMap utm = new UserTypeMap(userType);
+        utm.put(Project.DATABASE_ID.getName(), project.getId());
+        utm.put(Project.STRING_IDENTIFIER.getName(), project.getIdentifier());
+        utm.put(Project.NAME.getName(), project.getName());
+        utm.put(Project.DESCRIPTION.getName(), project.getDescription());
+        return utm;
+    }
+
+    private List<String> getUserLogins() throws Exception {
+        List<String> result = Lists.newArrayList();
+        for (User user : redmineManager.getUserManager().getUsers()) {
+            result.add(user.getLogin());
+        }
+        return result;
+    }
+
+    private List<UserTypeMap> getUsers() throws Exception {
+        List<UserTypeMap> result = Lists.newArrayList();
+        for (User user : redmineManager.getUserManager().getUsers()) {
+            result.add(asUserTypeMap(user));
+        }
+        save(result);
+        return result;
+    }
+
+    private List<UserTypeMap> getUserById() throws Exception {
+        Integer id = asInteger(parameters.get(User.ID.getName()));
+        if (id == null) {
+            return Lists.newArrayList();
+        } else {
+            return Lists.newArrayList(asUserTypeMap(redmineManager.getUserManager().getUserById(id)));
+        }
+    }
+
+    private User getUserByLogin(String login) throws RedmineException {
+        for (User user : redmineManager.getUserManager().getUsers()) {
+            if (user.getLogin().equals(login)) {
+                return user;
+            }
+        }
+        throw new RedmineException("User '" + login + "' not found");
+    }
+
+    private List<UserTypeMap> getCurrentUser() throws Exception {
+        return Lists.newArrayList(asUserTypeMap(redmineManager.getUserManager().getCurrentUser()));
+    }
+    
+    private UserTypeMap asUserTypeMap(User user) {
+        UserType userType = ((ListFormat) resultVariableFormat).getComponentUserType(0);
+        UserTypeMap utm = new UserTypeMap(userType);
+        utm.put(User.ID.getName(), user.getId());
+        utm.put(User.LOGIN.getName(), user.getLogin());
+        Integer status = user.getStatus();
+        if (status != null) {
+            utm.put(User.STATUS.getName(), status == 1 ? "ACTIVE" : status == 3 ? "LOCKED" : "UNKNOWN");
+        }
+        utm.put(User.LAST_LOGIN_ON.getName(), user.getLastLoginOn());
+        utm.put(User.FIRST_NAME.getName(), user.getFirstName());
+        utm.put(User.LAST_NAME.getName(), user.getLastName());
+        utm.put(FULL_NAME, user.getFullName());
+        utm.put(User.CREATED_ON.getName(), user.getCreatedOn());
+        utm.put(User.API_KEY.getName(), user.getApiKey());
+        utm.put(User.MAIL.getName(), user.getMail());
+        return utm;
+    }
+
+    private List<String> getActivityIdByLabel() throws Exception {
+        String label = (String) parameters.get(LABEL);
+        List<String> result = Lists.newArrayList();
+        for (Activities activity : Activities.values()) {
+            if (activity.label.equals(label)) {
+                result.add(activity.name());
+                break;
+            }
+        }
+        return result;
+    }
+
+    private List<String> getActivityLabels() throws Exception {
+        List<String> result = Lists.newArrayList();
+        for (Activities activity : Activities.values()) {
+            if (activity.visible) {
+                result.add(activity.label);
+            }
+        }
+        return result;
+    }
+
+    private List<UserTypeMap> getActivities() throws Exception {
+        UserType userType = ((ListFormat) resultVariableFormat).getComponentUserType(0);
+        List<VariableDefinition> variableDefinitions = userType.getAttributes();
+        List<UserTypeMap> result = Lists.newArrayList();
+        for (Activities activity : Activities.values()) {
+            UserTypeMap userTypeMap = new UserTypeMap(userType);
+            String firstField = variableDefinitions.get(0).getName();
+            userTypeMap.put(firstField, activity.name());
+            String secondField = variableDefinitions.get(1).getName();
+            userTypeMap.put(secondField, activity.label);
+            result.add(userTypeMap);
+        }
+        save(result);
+        return result;
+    }
+
+    protected enum Activities {
+        getActivities("Получить список действий в Redmine", true),
+        getActivityLabels("Получить список названий действий в Redmine", true),
+        getActivityIdByLabel("Получить идентификатор действия в Redmine по названию", true),
+        getCurrentUser("Получить текущего пользователя", true),
+        getUserById("Получить пользователя по идентификатору", true),
+        getUsers("Получить список пользователей", true),
+        getUserLogins("Получить список логинов пользователей", false),
+        getProjects("Получить список проектов", true),
+        getProjectNames("Получить список названий проектов", false),
+        getIssuePriorities("Получить список приоритетов задач", true),
+        getIssuePriorityNames("Получить список названий приоритетов задач", false),
+        getStatuses("Получить список статусов задач", true),
+        getStatusNames("Получить список названий статусов задач", false),
+        getTrackers("Получить список трекеров задач", true),
+        getTrackerNames("Получить список названий трекеров задач", false),
+        createIssue("Создать задачу", true),
+        getIssueById("Получить задачу по идентификатору", true),
+        updateIssue("Внести изменения в задачу", true),
+        deleteIssue("Удалить задачу", true),
+        uploadAttachment("Создать приложение к задаче", false),
+        getTimeEntryActivities("Получить список действий для затрат времени", true),
+        getTimeEntryActivityNames("Получить список названий действий для затрат времени", false),
+        createTimeEntry("Ввести затраченное время", true),
+        getTimeEntry("Получить затраченное время", false),
+        getTimeEntriesForIssue("Получить затраты времени для задачи", true),
+        getTimeEntries("Получить затраты времени", false),
+        updateTimeEntry("Изменить затраченное время", false),
+        deleteTimeEntry("Удалить затраченное время", false);
+
+        private String label;
+        private boolean visible;
+
+        private Activities(String label, boolean visible) {
+            this.label = label;
+            this.visible = visible;
+        }
+
+    }
+    
+    private void save(List<UserTypeMap> data) throws IOException {
+        if (Strings.isNullOrEmpty(excelFile)) {
+            return;
+        }
+        Workbook wb = null;
+        if (excelFile.endsWith(".xls")) {
+            wb = new HSSFWorkbook();
+        } else if (excelFile.endsWith(".xlsx")) {
+            wb = new XSSFWorkbook();
+        } else {
+            return;
+        }
+        Sheet sheet = wb.createSheet();
+        int rowNum = 0;
+        UserType userType = null;
+        for (UserTypeMap dataEntry : data) {
+            int columnNum = 0;
+            Row row = sheet.createRow(rowNum++);
+            if (rowNum == 1) {
+                userType = dataEntry.getUserType();
+                for (VariableDefinition vd : userType.getAttributes()) {
+                    row.createCell(columnNum++).setCellValue(vd.getName());
+                }
+                columnNum = 0;
+                row = sheet.createRow(rowNum++);
+            }
+            for (VariableDefinition vd : userType.getAttributes()) {
+                Cell cell = row.createCell(columnNum++);
+                Object value = dataEntry.getAttributeValue(vd.getName()).getValue();
+                if (value != null) {
+                    cell.setCellValue(value.toString());
+                }
+            }
+        }
+        try (OutputStream os = new FileOutputStream(excelFile)) {
+            wb.write(os);
+        } finally {
+            wb.close();
+        }
+    }
+
+}

@@ -9,7 +9,7 @@ import com.taskadapter.redmineapi.bean.Issue;
 
 import ru.runa.wfe.extension.handler.HandlerData;
 
-public class LoadIssueHandler extends AbstractCRUDRedmineHandler {
+public class LoadIssueHandler extends AbstractCrudRedmineHandler {
 
     @Override
     protected void executeIssueAction(HandlerData handlerData) throws RedmineException {
@@ -25,14 +25,14 @@ public class LoadIssueHandler extends AbstractCRUDRedmineHandler {
             varNames = Sets.newHashSet();
         }
 
-        Set<IssueFieldType> fieldsToPoppulate = Sets.newHashSet();
+        Set<IssueFieldType> fieldsToPopulate = Sets.newHashSet();
         for (IssueFieldType issueFieldType : IssueFieldType.values()) {
             if (varNames.isEmpty() || varNames.contains(issueFieldType.getVarName())) {
-                fieldsToPoppulate.add(issueFieldType);
+                fieldsToPopulate.add(issueFieldType);
             }
         }
 
-        poppulateIssueMap(issue, issueMap, fieldsToPoppulate);
+        populateIssueMap(issue, issueMap, fieldsToPopulate);
         handlerData.setOutputParam(PARAM_ISSUE, issueMap);
     }
 

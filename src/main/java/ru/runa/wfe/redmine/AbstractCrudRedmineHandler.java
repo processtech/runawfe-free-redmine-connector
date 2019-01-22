@@ -22,7 +22,7 @@ import ru.runa.wfe.var.format.LongFormat;
 import ru.runa.wfe.var.format.StringFormat;
 import ru.runa.wfe.var.format.VariableFormat;
 
-public abstract class AbstractCRUDRedmineHandler extends CommonParamBasedHandler {
+public abstract class AbstractCrudRedmineHandler extends CommonParamBasedHandler {
     public static final String PARAM_USERNAME = "username";
     public static final String PARAM_PROJECTNAME = "project";
     public static final String PARAM_ISSUE = "issue";
@@ -73,12 +73,12 @@ public abstract class AbstractCRUDRedmineHandler extends CommonParamBasedHandler
         Integer projectId = project.getId();
         Issue issue = IssueFactory.create(projectId, "");
 
-        Set<IssueFieldType> fieldsToPoppulate = Sets.newHashSet();
+        Set<IssueFieldType> fieldsToPopulate = Sets.newHashSet();
         for (IssueFieldType fieldType : IssueFieldType.values()) {
-            fieldsToPoppulate.add(fieldType);
+            fieldsToPopulate.add(fieldType);
         }
 
-        poppulateIssue(issue, issueMap, fieldsToPoppulate);
+        populateIssue(issue, issueMap, fieldsToPopulate);
 
         return issue;
     }
@@ -94,26 +94,26 @@ public abstract class AbstractCRUDRedmineHandler extends CommonParamBasedHandler
     }
 
     // TODO может быть удобнее напрямую использовать issue.getStorage?
-    protected void poppulateIssue(Issue issue, UserTypeMap issueMap, Set<IssueFieldType> fieldsToPoppulate) throws RedmineException {
-        if (fieldsToPoppulate.contains(IssueFieldType.SUBJECT)) {
+    protected void populateIssue(Issue issue, UserTypeMap issueMap, Set<IssueFieldType> fieldsToPopulate) throws RedmineException {
+        if (fieldsToPopulate.contains(IssueFieldType.SUBJECT)) {
             String varName = IssueFieldType.SUBJECT.getVarName();
             String value = (String) issueMap.get(varName);
             issue.setSubject(value);
         }
 
-        if (fieldsToPoppulate.contains(IssueFieldType.DESCRIPTION)) {
+        if (fieldsToPopulate.contains(IssueFieldType.DESCRIPTION)) {
             String varName = IssueFieldType.DESCRIPTION.getVarName();
             String value = (String) issueMap.get(varName);
             issue.setDescription(value);
         }
 
-        if (fieldsToPoppulate.contains(IssueFieldType.TRACKER)) {
+        if (fieldsToPopulate.contains(IssueFieldType.TRACKER)) {
             String varName = IssueFieldType.TRACKER.getVarName();
             Integer value = intValue(issueMap.get(varName));
             issue.setTracker(TrackerFactory.create(value));
         }
 
-        if (fieldsToPoppulate.contains(IssueFieldType.STATUS)) {
+        if (fieldsToPopulate.contains(IssueFieldType.STATUS)) {
             String varName = IssueFieldType.STATUS.getVarName();
 
             VariableFormat format = issueMap.getAttributeValue(varName).getDefinition().getFormatNotNull();
@@ -143,13 +143,13 @@ public abstract class AbstractCRUDRedmineHandler extends CommonParamBasedHandler
 
         }
 
-        if (fieldsToPoppulate.contains(IssueFieldType.DONE_RATIO)) {
+        if (fieldsToPopulate.contains(IssueFieldType.DONE_RATIO)) {
             String varName = IssueFieldType.DONE_RATIO.getVarName();
             Integer value = intValue(issueMap.get(varName));
             issue.setDoneRatio(value);
         }
 
-        if (fieldsToPoppulate.contains(IssueFieldType.ASSIGNEE)) {
+        if (fieldsToPopulate.contains(IssueFieldType.ASSIGNEE)) {
             String varName = IssueFieldType.ASSIGNEE.getVarName();
             String value = (String) issueMap.get(varName);
             List<User> allUsers = redmineManager.getUserManager().getUsers();
@@ -170,31 +170,31 @@ public abstract class AbstractCRUDRedmineHandler extends CommonParamBasedHandler
             }
         }
 
-        if (fieldsToPoppulate.contains(IssueFieldType.DUE_DATE)) {
+        if (fieldsToPopulate.contains(IssueFieldType.DUE_DATE)) {
             String varName = IssueFieldType.DUE_DATE.getVarName();
             issue.setDueDate(TypeConversionUtil.convertTo(Date.class, issueMap.get(varName)));
         }
 
-        if (fieldsToPoppulate.contains(IssueFieldType.ESTIMATED)) {
+        if (fieldsToPopulate.contains(IssueFieldType.ESTIMATED)) {
             String varName = IssueFieldType.ESTIMATED.getVarName();
             issue.setEstimatedHours(TypeConversionUtil.convertTo(Float.class, issueMap.get(varName)));
         }
     }
 
-    protected void poppulateIssueMap(Issue issue, UserTypeMap issueMap, Set<IssueFieldType> fieldsToPoppulate) throws RedmineException {
-        if (fieldsToPoppulate.contains(IssueFieldType.SUBJECT)) {
+    protected void populateIssueMap(Issue issue, UserTypeMap issueMap, Set<IssueFieldType> fieldsToPopulate) throws RedmineException {
+        if (fieldsToPopulate.contains(IssueFieldType.SUBJECT)) {
             issueMap.put(IssueFieldType.SUBJECT.getVarName(), issue.getSubject());
         }
 
-        if (fieldsToPoppulate.contains(IssueFieldType.DESCRIPTION)) {
+        if (fieldsToPopulate.contains(IssueFieldType.DESCRIPTION)) {
             issueMap.put(IssueFieldType.DESCRIPTION.getVarName(), issue.getDescription());
         }
 
-        if (fieldsToPoppulate.contains(IssueFieldType.TRACKER)) {
+        if (fieldsToPopulate.contains(IssueFieldType.TRACKER)) {
             issueMap.put(IssueFieldType.TRACKER.getVarName(), issue.getTracker().getId().longValue());
         }
 
-        if (fieldsToPoppulate.contains(IssueFieldType.STATUS)) {
+        if (fieldsToPopulate.contains(IssueFieldType.STATUS)) {
             String varName = IssueFieldType.STATUS.getVarName();
             VariableFormat format = issueMap.getAttributeValue(varName).getDefinition().getFormatNotNull();
             if (format instanceof LongFormat) {
@@ -206,11 +206,11 @@ public abstract class AbstractCRUDRedmineHandler extends CommonParamBasedHandler
             }
         }
 
-        if (fieldsToPoppulate.contains(IssueFieldType.DONE_RATIO)) {
+        if (fieldsToPopulate.contains(IssueFieldType.DONE_RATIO)) {
             issueMap.put(IssueFieldType.DONE_RATIO.getVarName(), issue.getDoneRatio().longValue());
         }
 
-        if (fieldsToPoppulate.contains(IssueFieldType.ASSIGNEE)) {
+        if (fieldsToPopulate.contains(IssueFieldType.ASSIGNEE)) {
             String varName = IssueFieldType.ASSIGNEE.getVarName();
             String assigneeLogin = "";
             if (issue.getAssigneeId() != null) {
@@ -220,21 +220,21 @@ public abstract class AbstractCRUDRedmineHandler extends CommonParamBasedHandler
             issueMap.put(varName, assigneeLogin);
         }
 
-        if (fieldsToPoppulate.contains(IssueFieldType.DUE_DATE)) {
+        if (fieldsToPopulate.contains(IssueFieldType.DUE_DATE)) {
             String varName = IssueFieldType.DUE_DATE.getVarName();
             Date dueDate = issue.getDueDate();
 
             issueMap.put(varName, dueDate);
         }
 
-        if (fieldsToPoppulate.contains(IssueFieldType.ESTIMATED)) {
+        if (fieldsToPopulate.contains(IssueFieldType.ESTIMATED)) {
             String varName = IssueFieldType.ESTIMATED.getVarName();
             Float estimated = issue.getEstimatedHours();
 
             issueMap.put(varName, estimated);
         }
 
-        if (fieldsToPoppulate.contains(IssueFieldType.SPENT_HOURS)) {
+        if (fieldsToPopulate.contains(IssueFieldType.SPENT_HOURS)) {
             String varName = IssueFieldType.SPENT_HOURS.getVarName();
             Float spentHours = issue.getSpentHours();
 

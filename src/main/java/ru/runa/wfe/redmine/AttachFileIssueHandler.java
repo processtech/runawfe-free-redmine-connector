@@ -16,9 +16,9 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import ru.runa.wfe.extension.handler.HandlerData;
-import ru.runa.wfe.var.file.IFileVariable;
+import ru.runa.wfe.var.file.FileVariable;
 
-public class AttachFileIssueHandler extends AbstractCRUDRedmineHandler {
+public class AttachFileIssueHandler extends AbstractCrudRedmineHandler {
 
     private void remove(Collection<Attachment> colect, AttachmentManager attachmentManager) throws RedmineException {
         RedmineException tmp = null;
@@ -41,7 +41,7 @@ public class AttachFileIssueHandler extends AbstractCRUDRedmineHandler {
         }
     }
 
-    private Collection<Attachment> upload(Set<IFileVariable> files, AttachmentManager attachmentManager) throws RedmineException {
+    private Collection<Attachment> upload(Set<FileVariable> files, AttachmentManager attachmentManager) throws RedmineException {
         Objects.requireNonNull(files);
         Objects.requireNonNull(attachmentManager);
 
@@ -49,7 +49,7 @@ public class AttachFileIssueHandler extends AbstractCRUDRedmineHandler {
         Collection<Attachment> tmp = new ArrayList<Attachment>();
 
         try {
-            for (IFileVariable elem : files) {
+            for (FileVariable elem : files) {
                 byte[] buffer = elem.getData();
                 String contentType = elem.getContentType();
                 tmp.add(attachmentManager.uploadAttachment(elem.getName(), contentType != null ? contentType : "application/binary",
@@ -70,7 +70,7 @@ public class AttachFileIssueHandler extends AbstractCRUDRedmineHandler {
         return res;
     }
 
-    private void updateIssue(Integer issueId, Set<IFileVariable> fileSet) throws RedmineException {
+    private void updateIssue(Integer issueId, Set<FileVariable> fileSet) throws RedmineException {
         Objects.requireNonNull(issueId);
         Objects.requireNonNull(fileSet);
         Objects.requireNonNull(redmineManager);
@@ -91,10 +91,10 @@ public class AttachFileIssueHandler extends AbstractCRUDRedmineHandler {
     protected void executeIssueAction(HandlerData handlerData) throws RedmineException {
         Objects.requireNonNull(handlerData);
 
-        List<IFileVariable> fileList = (List<IFileVariable>) handlerData.getInputParamValueNotNull(PARAM_FILES);
-        Set<IFileVariable> set = new HashSet<IFileVariable>();
+        List<FileVariable> fileList = (List<FileVariable>) handlerData.getInputParamValueNotNull(PARAM_FILES);
+        Set<FileVariable> set = new HashSet<FileVariable>();
 
-        for (IFileVariable file : fileList) {
+        for (FileVariable file : fileList) {
             if (file != null) {
                 if (file.getName() != null) {
                     set.add(file);

@@ -7,7 +7,7 @@ import java.util.Arrays;
 import java.util.Set;
 import ru.runa.wfe.extension.handler.HandlerData;
 
-public class UpdateIssueHandler extends AbstractCRUDRedmineHandler {
+public class UpdateIssueHandler extends AbstractCrudRedmineHandler {
 
     @Override
     protected void executeIssueAction(HandlerData handlerData) throws RedmineException {
@@ -26,14 +26,14 @@ public class UpdateIssueHandler extends AbstractCRUDRedmineHandler {
             varNames = Sets.newHashSet();
         }
 
-        Set<IssueFieldType> fieldsToPoppulate = Sets.newHashSet();
+        Set<IssueFieldType> fieldsToPopulate = Sets.newHashSet();
         for (IssueFieldType issueFieldType : IssueFieldType.values()) {
             if (varNames.isEmpty() || varNames.contains(issueFieldType.getVarName())) {
-                fieldsToPoppulate.add(issueFieldType);
+                fieldsToPopulate.add(issueFieldType);
             }
         }
 
-        poppulateIssue(issue, issueMap, fieldsToPoppulate);
+        populateIssue(issue, issueMap, fieldsToPopulate);
         redmineManager.setOnBehalfOfUser(getRedmineUser());
         redmineManager.getIssueManager().update(issue);
         redmineManager.setOnBehalfOfUser(null);

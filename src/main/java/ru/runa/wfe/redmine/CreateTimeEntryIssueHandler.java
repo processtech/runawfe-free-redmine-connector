@@ -8,7 +8,7 @@ import java.util.Objects;
 import ru.runa.wfe.commons.TypeConversionUtil;
 import ru.runa.wfe.extension.handler.HandlerData;
 
-public class CreateTimeEntryIssueHandler extends AbstractCRUDRedmineHandler {
+public class CreateTimeEntryIssueHandler extends AbstractCrudRedmineHandler {
 
     private TimeEntry addTimeEntry(int issueId, String userName, Integer activityId, String comment, float hours) throws RedmineException {
         Objects.requireNonNull(redmineManager);
