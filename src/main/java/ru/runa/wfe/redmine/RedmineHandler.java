@@ -1,11 +1,14 @@
 package ru.runa.wfe.redmine;
 
 import com.google.common.base.Strings;
+import com.google.common.base.Throwables;
 import com.google.common.collect.Lists;
+import com.taskadapter.redmineapi.AttachmentManager;
 import com.taskadapter.redmineapi.Include;
 import com.taskadapter.redmineapi.RedmineException;
 import com.taskadapter.redmineapi.RedmineManager;
 import com.taskadapter.redmineapi.RedmineManagerFactory;
+import com.taskadapter.redmineapi.bean.Attachment;
 import com.taskadapter.redmineapi.bean.Issue;
 import com.taskadapter.redmineapi.bean.IssueFactory;
 import com.taskadapter.redmineapi.bean.IssuePriority;
@@ -16,12 +19,18 @@ import com.taskadapter.redmineapi.bean.TimeEntryActivity;
 import com.taskadapter.redmineapi.bean.TimeEntryFactory;
 import com.taskadapter.redmineapi.bean.Tracker;
 import com.taskadapter.redmineapi.bean.User;
+import java.io.ByteArrayInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Date;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import org.apache.commons.lang.NotImplementedException;
 import org.apache.poi.hssf.usermodel.HSSFWorkbook;
 import org.apache.poi.ss.usermodel.Cell;
@@ -36,6 +45,7 @@ import ru.runa.wfe.var.UserType;
 import ru.runa.wfe.var.UserTypeMap;
 import ru.runa.wfe.var.VariableDefinition;
 import ru.runa.wfe.var.dto.WfVariable;
+import ru.runa.wfe.var.file.FileVariable;
 import ru.runa.wfe.var.format.ListFormat;
 import ru.runa.wfe.var.format.VariableFormat;
 
@@ -149,8 +159,8 @@ public class RedmineHandler extends CommonParamBasedHandler {
         case deleteIssue:
             deleteIssue();
             break;
-        case uploadAttachment:
-            result = uploadAttachment();
+        case uploadAttachments:
+            uploadAttachments();
             break;
         case getTimeEntryActivities:
             result = getTimeEntryActivities();
@@ -299,10 +309,62 @@ public class RedmineHandler extends CommonParamBasedHandler {
         return utm;
     }
 
-    private List<UserTypeMap> uploadAttachment() throws Exception {
-        List<UserTypeMap> result = Lists.newArrayList();
-        // TODO
-        save(result);
+    private void uploadAttachments() throws Exception {
+        List<FileVariable> fileList = (List<FileVariable>) parameters.get("newAttachments");
+        Set<FileVariable> validFiles = new HashSet<>();
+        for (FileVariable file : fileList) {
+            if (file != null) {
+                if (file.getName() != null) {
+                    validFiles.add(file);
+                }
+            }
+        }
+        redmineManager.setOnBehalfOfUser(currentUserLogin);
+        Issue issue = redmineManager.getIssueManager().getIssueById(asInteger(parameters.get(Issue.DATABASE_ID.getName())), Include.attachments);
+        Collection<Attachment> collect = upload(validFiles, redmineManager.getAttachmentManager());
+        if ((collect != null) && (collect.size() > 0)) {
+            issue.addAttachments(collect);
+            redmineManager.getIssueManager().update(issue);
+        }
+        redmineManager.setOnBehalfOfUser(null);
+    }
+
+    private void removeUploadedAttachments(Collection<Attachment> attachments, AttachmentManager attachmentManager) throws RedmineException {
+        RedmineException exception = null;
+        for (Attachment attachment : attachments) {
+            try {
+                if (attachment != null) {
+                    attachmentManager.delete(attachment.getId());
+                }
+            } catch (RedmineException e) {
+                exception = e;
+            }
+        }
+        if (exception != null) {
+            throw exception;
+        }
+    }
+
+    private Collection<Attachment> upload(Set<FileVariable> files, AttachmentManager attachmentManager) throws RedmineException {
+        Collection<Attachment> result = null;
+        Collection<Attachment> interimResult = new ArrayList<Attachment>();
+        try {
+            for (FileVariable file : files) {
+                byte[] buffer = file.getData();
+                String contentType = file.getContentType();
+                interimResult.add(attachmentManager.uploadAttachment(file.getName(), contentType != null ? contentType : "application/binary",
+                        new ByteArrayInputStream(buffer != null ? buffer : new byte[0]), buffer != null ? buffer.length : 0));
+            }
+            result = interimResult;
+            interimResult = null;
+        } catch (IOException e) {
+            Throwables.propagate(e);
+        } finally {
+            if (interimResult != null) {
+                removeUploadedAttachments(interimResult, attachmentManager);
+                interimResult.clear();
+            }
+        }
         return result;
     }
 
@@ -677,7 +739,7 @@ public class RedmineHandler extends CommonParamBasedHandler {
         getIssueById("Получить задачу по идентификатору", true),
         updateIssue("Внести изменения в задачу", true),
         deleteIssue("Удалить задачу", true),
-        uploadAttachment("Создать приложение к задаче", false),
+        uploadAttachments("Добавить приложения к задаче", true),
         getTimeEntryActivities("Получить список действий для затрат времени", true),
         getTimeEntryActivityNames("Получить список названий действий для затрат времени", false),
         createTimeEntry("Ввести затраченное время", true),
