@@ -3,6 +3,7 @@ package ru.runa.wfe.redmine;
 import com.google.common.base.Strings;
 import com.google.common.base.Throwables;
 import com.google.common.collect.Lists;
+import com.google.common.collect.Maps;
 import com.taskadapter.redmineapi.AttachmentManager;
 import com.taskadapter.redmineapi.Include;
 import com.taskadapter.redmineapi.RedmineException;
@@ -23,13 +24,14 @@ import java.io.ByteArrayInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.text.Format;
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Date;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import org.apache.commons.lang.NotImplementedException;
 import org.apache.poi.hssf.usermodel.HSSFWorkbook;
@@ -51,6 +53,9 @@ import ru.runa.wfe.var.format.VariableFormat;
 
 public class RedmineHandler extends CommonParamBasedHandler {
     
+    private static final Format FORMAT_DATE = new SimpleDateFormat("yyyy-MM-dd");
+    private static final Format FORMAT_TIMESTAMP = new SimpleDateFormat("yyyyMMddHHmmss");
+
     private static final String CURRENT_USER = "currentUser";
     private static final String REDMINE_API_ACCESS_KEY = "redmineApiAccessKey";
     private static final String REDMINE_URL = "redmineUrl";
@@ -186,12 +191,19 @@ public class RedmineHandler extends CommonParamBasedHandler {
         case deleteTimeEntry:
             deleteTimeEntry();
             break;
+        case createSpentTimeReport:
+            createSpentTimeReport();
+            break;
         default:
             throw new NotImplementedException("Activity " + activity.name() + " not implemented.");
         }
         if (result != null) {
             handlerData.setOutputParam(OUTPUT_PARAM_RESULT, result);
         }
+    }
+
+    private void createSpentTimeReport() throws Exception {
+        // TODO
     }
 
     private void deleteTimeEntry() throws Exception {
@@ -203,8 +215,41 @@ public class RedmineHandler extends CommonParamBasedHandler {
     }
 
     private List<UserTypeMap> getTimeEntries() throws Exception {
+        Map<String, String> params = Maps.newHashMap();
+        params.put("offset", "0");
+        Object value = parameters.get(TimeEntry.COMMENT.getName());
+        params.put("limit", value == null || value.toString().length() == 0 ? "25" : value.toString());
+        value = parameters.get(TimeEntry.ISSUE_ID.getName());
+        if (value != null && !Strings.isNullOrEmpty(value.toString())) {
+            params.put("issue_id", value.toString());
+        }
+        value = parameters.get(TimeEntry.PROJECT_NAME.getName());
+        if (value != null && !Strings.isNullOrEmpty(value.toString())) {
+            params.put("project_id", getProjectByName(value.toString()).getId().toString());
+        }
+        value = parameters.get(TimeEntry.ACTIVITY_NAME.getName());
+        if (value != null && !Strings.isNullOrEmpty(value.toString())) {
+            params.put("activity_id", getTimeEntryActivityByName(value.toString()).getId().toString());
+        }
+        value = parameters.get(TimeEntry.USER_NAME.getName());
+        if (value != null && !Strings.isNullOrEmpty(value.toString())) {
+            params.put("user_id", getUserByLogin(value.toString()).getId().toString());
+        }
+        value = parameters.get(TimeEntry.SPENT_ON.getName());
+        if (value != null) {
+            params.put("spent_on", FORMAT_DATE.format(value));
+        } else {
+            value = parameters.get(TimeEntry.CREATED_ON.getName());
+            Object value2 = parameters.get(TimeEntry.UPDATED_ON.getName());
+            if (value != null || value2 != null) {
+                params.put("spent_on", "><" + FORMAT_DATE.format(value != null ? value : new Date(0)) + "|"
+                        + FORMAT_DATE.format(value2 != null ? value2 : new Date()));
+            }
+        }
         List<UserTypeMap> result = Lists.newArrayList();
-        // TODO
+        for (TimeEntry timeEntry : redmineManager.getTimeEntryManager().getTimeEntries(params).getResults()) {
+            result.add(asUserTypeMap(timeEntry));
+        }
         save(result);
         return result;
     }
@@ -745,9 +790,10 @@ public class RedmineHandler extends CommonParamBasedHandler {
         createTimeEntry("Ввести затраченное время", true),
         getTimeEntry("Получить затраченное время", false),
         getTimeEntriesForIssue("Получить затраты времени для задачи", true),
-        getTimeEntries("Получить затраты времени", false),
+        getTimeEntries("Получить затраты времени по заданному критерию поиска", true),
         updateTimeEntry("Изменить затраченное время", false),
-        deleteTimeEntry("Удалить затраченное время", false);
+        deleteTimeEntry("Удалить затраченное время", false),
+        createSpentTimeReport("Создать отчёт о затраченном времени", false);
 
         private String label;
         private boolean visible;
@@ -793,7 +839,7 @@ public class RedmineHandler extends CommonParamBasedHandler {
                 }
             }
         }
-        try (OutputStream os = new FileOutputStream(excelFile)) {
+        try (OutputStream os = new FileOutputStream(excelFile.replaceAll("\\{now\\}", FORMAT_TIMESTAMP.format(new Date())))) {
             wb.write(os);
         } finally {
             wb.close();
