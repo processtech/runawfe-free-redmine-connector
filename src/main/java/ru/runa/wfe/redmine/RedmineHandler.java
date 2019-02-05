@@ -4,6 +4,7 @@ import com.google.common.base.Strings;
 import com.google.common.base.Throwables;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
+import com.google.common.net.MediaType;
 import com.taskadapter.redmineapi.AttachmentManager;
 import com.taskadapter.redmineapi.Include;
 import com.taskadapter.redmineapi.RedmineException;
@@ -21,6 +22,8 @@ import com.taskadapter.redmineapi.bean.TimeEntryFactory;
 import com.taskadapter.redmineapi.bean.Tracker;
 import com.taskadapter.redmineapi.bean.User;
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
@@ -29,13 +32,17 @@ import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import org.apache.commons.lang.NotImplementedException;
 import org.apache.poi.hssf.usermodel.HSSFWorkbook;
 import org.apache.poi.ss.usermodel.Cell;
+import org.apache.poi.ss.usermodel.CellStyle;
+import org.apache.poi.ss.usermodel.HorizontalAlignment;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
@@ -48,18 +55,26 @@ import ru.runa.wfe.var.UserTypeMap;
 import ru.runa.wfe.var.VariableDefinition;
 import ru.runa.wfe.var.dto.WfVariable;
 import ru.runa.wfe.var.file.FileVariable;
+import ru.runa.wfe.var.file.FileVariableImpl;
 import ru.runa.wfe.var.format.ListFormat;
 import ru.runa.wfe.var.format.VariableFormat;
 
 public class RedmineHandler extends CommonParamBasedHandler {
     
+    private static final Format FORMAT_YEAR = new SimpleDateFormat("yyyy");
+    private static final Format FORMAT_MONTH = new SimpleDateFormat("yyyy-MM");
     private static final Format FORMAT_DATE = new SimpleDateFormat("yyyy-MM-dd");
     private static final Format FORMAT_TIMESTAMP = new SimpleDateFormat("yyyyMMddHHmmss");
 
     private static final String CURRENT_USER = "currentUser";
     private static final String REDMINE_API_ACCESS_KEY = "redmineApiAccessKey";
     private static final String REDMINE_URL = "redmineUrl";
+    private static final String DEBUG = "debug";
     
+    private static final String REGEXP_NOW = "\\{now\\}";
+    private static final String FILE_SUFFIX_XLS = ".xls";
+    private static final String FILE_SUFFIX_XLSX = ".xlsx";
+
     private static final String INPUT_PARAM_ACTIVITY = "activity";
     private static final String INPUT_PARAM_PARAMS = "params";
     private static final String INPUT_PARAM_EXCEL_FILE = "excelFile";
@@ -73,9 +88,13 @@ public class RedmineHandler extends CommonParamBasedHandler {
     private static final String DEFAULT_STATUS = "defaultStatus";
     private static final String CLOSED = "closed";
     private static final String DEFAULT = "default";
+    private static final String LIMIT = "limit";
+    private static final String OFFSET = "offset";
 
     private RedmineManager redmineManager;
     private String currentUserLogin;
+    private Boolean debug;
+
     private UserTypeMap config;
     private Activities activity;
     private UserTypeMap parameters;
@@ -91,7 +110,8 @@ public class RedmineHandler extends CommonParamBasedHandler {
         config = handlerData.getInputParamValue("config");
         if (config != null) {
             redmineManager = RedmineManagerFactory.createWithApiKey((String) config.get(REDMINE_URL), (String) config.get(REDMINE_API_ACCESS_KEY));
-            currentUserLogin = (String) config.get(CURRENT_USER);
+            currentUserLogin = (String) config.get(CURRENT_USER, "Administrator");
+            debug = (Boolean) config.get(DEBUG, Boolean.FALSE);
         }
         activity = Activities.valueOf((String) handlerData.getInputParamValueNotNull(INPUT_PARAM_ACTIVITY));
         parameters = handlerData.getInputParamValue(INPUT_PARAM_PARAMS);
@@ -192,7 +212,7 @@ public class RedmineHandler extends CommonParamBasedHandler {
             deleteTimeEntry();
             break;
         case createSpentTimeReport:
-            createSpentTimeReport();
+            result = createSpentTimeReport();
             break;
         default:
             throw new NotImplementedException("Activity " + activity.name() + " not implemented.");
@@ -202,8 +222,8 @@ public class RedmineHandler extends CommonParamBasedHandler {
         }
     }
 
-    private void createSpentTimeReport() throws Exception {
-        // TODO
+    private List<FileVariable> createSpentTimeReport() throws Exception {
+        return new SpentTimeReporter().go();
     }
 
     private void deleteTimeEntry() throws Exception {
@@ -216,9 +236,9 @@ public class RedmineHandler extends CommonParamBasedHandler {
 
     private List<UserTypeMap> getTimeEntries() throws Exception {
         Map<String, String> params = Maps.newHashMap();
-        params.put("offset", "0");
+        params.put(OFFSET, "0");
         Object value = parameters.get(TimeEntry.COMMENT.getName());
-        params.put("limit", value == null || value.toString().length() == 0 ? "25" : value.toString());
+        params.put(LIMIT, value == null || value.toString().length() == 0 ? "25" : value.toString());
         value = parameters.get(TimeEntry.ISSUE_ID.getName());
         if (value != null && !Strings.isNullOrEmpty(value.toString())) {
             params.put("issue_id", value.toString());
@@ -806,13 +826,13 @@ public class RedmineHandler extends CommonParamBasedHandler {
     }
     
     private void save(List<UserTypeMap> data) throws IOException {
-        if (Strings.isNullOrEmpty(excelFile)) {
+        if (!debug || Strings.isNullOrEmpty(excelFile)) {
             return;
         }
         Workbook wb = null;
-        if (excelFile.endsWith(".xls")) {
+        if (excelFile.endsWith(FILE_SUFFIX_XLS)) {
             wb = new HSSFWorkbook();
-        } else if (excelFile.endsWith(".xlsx")) {
+        } else if (excelFile.endsWith(FILE_SUFFIX_XLSX)) {
             wb = new XSSFWorkbook();
         } else {
             return;
@@ -839,11 +859,268 @@ public class RedmineHandler extends CommonParamBasedHandler {
                 }
             }
         }
-        try (OutputStream os = new FileOutputStream(excelFile.replaceAll("\\{now\\}", FORMAT_TIMESTAMP.format(new Date())))) {
+        try (OutputStream os = new FileOutputStream(excelFile.replaceAll(REGEXP_NOW, FORMAT_TIMESTAMP.format(new Date())))) {
             wb.write(os);
         } finally {
             wb.close();
         }
+    }
+
+    private class SpentTimeReporter {
+
+        private static final String DELIMITER = "\u25C6"; // Black diamond
+        private static final String SUMMATION = "\u2211";
+        private static final String TOTAL = SUMMATION + " Итог";
+        private static final String SPENT_TIME_REPORT_FILENAME = "RedmineSpentTimeReport_{now}.xlsx";
+
+        private static final String RM_PROJECT_ID = "project_id";
+        private static final String RM_USER_ID = "user_id";
+        private static final String RM_ACTIVITY_ID = "activity_id";
+        private static final String RM_ISSUE_ID = "issue_id";
+        private static final String RM_SPENT_ON = "spent_on";
+
+        private static final String PROJECT = "Проект";
+        private static final String USER = "Пользователь";
+        private static final String ACTIVITY = "Деятельность";
+        private static final String ISSUE = "Задача";
+
+        private static final String YEAR = "Год";
+        private static final String MONTH = "Месяц";
+
+        private static final String PARAM_DETAIL = "detail";
+        private static final String PARAM_USER_LOGIN = "userLogin";
+        private static final String PARAM_USER_GROUPING = "userGrouping";
+        private static final String PARAM_ACTIVITY_NAME = "activityName";
+        private static final String PARAM_ACTIVITY_GROUPING = "activityGrouping";
+        private static final String PARAM_PROJECT_NAME = "projectName";
+        private static final String PARAM_PROJECT_GROUPING = "projectGrouping";
+        private static final String PARAM_ISSUE_ID = "issueId";
+        private static final String PARAM_ISSUE_GROUPING = "issueGrouping";
+        private static final String PARAM_END_DATE = "endDate";
+        private static final String PARAM_START_DATE = "startDate";
+
+        private static final int GROUPING_COLUMN_WIDTH = 25 * 256; // ~25 chars
+        private static final int TIME_COLUMN_WIDTH = 10 * 256; // ~10 chars
+
+        private Map<Integer, Issue> issueCache = new HashMap<>();
+        private Map<String, String> groupings = new TreeMap<>();
+        private Map<String, Map<String, Float>> data = new TreeMap<>();
+        private Format detailFormat = FORMAT_DATE;
+
+        private List<FileVariable> go() throws Exception {
+            Map<String, String> params = Maps.newHashMap();
+            params.put(LIMIT, "100");
+            Object value = parameters.get(PARAM_ISSUE_ID);
+            if (value != null && !Strings.isNullOrEmpty(value.toString())) {
+                params.put(RM_ISSUE_ID, value.toString());
+            }
+            value = parameters.get(PARAM_PROJECT_NAME);
+            if (value != null && !Strings.isNullOrEmpty(value.toString())) {
+                params.put(RM_PROJECT_ID, getProjectByName(value.toString()).getId().toString());
+            }
+            value = parameters.get(PARAM_ACTIVITY_NAME);
+            if (value != null && !Strings.isNullOrEmpty(value.toString())) {
+                params.put(RM_ACTIVITY_ID, getTimeEntryActivityByName(value.toString()).getId().toString());
+            }
+            value = parameters.get(PARAM_USER_LOGIN);
+            if (value != null && !Strings.isNullOrEmpty(value.toString())) {
+                params.put(RM_USER_ID, getUserByLogin(value.toString()).getId().toString());
+            }
+            value = parameters.get(PARAM_START_DATE);
+            Object value2 = parameters.get(PARAM_END_DATE);
+            params.put(RM_SPENT_ON,
+                    "><" + FORMAT_DATE.format(value != null ? value : new Date(0)) + "|" + FORMAT_DATE.format(value2 != null ? value2 : new Date()));
+            // Detail
+            String detail = parameters.get(PARAM_DETAIL).toString();
+            if (detail.equals(MONTH)) {
+                detailFormat = FORMAT_MONTH;
+            } else if (detail.equals(YEAR)) {
+                detailFormat = FORMAT_YEAR;
+            }
+            // Grouping
+            value = parameters.get(PARAM_PROJECT_GROUPING);
+            if (value != null && !Strings.isNullOrEmpty(value.toString())) {
+                groupings.put(value.toString(), PROJECT);
+            }
+            value = parameters.get(PARAM_USER_GROUPING);
+            if (value != null && !Strings.isNullOrEmpty(value.toString())) {
+                groupings.put(value.toString(), USER);
+            }
+            value = parameters.get(PARAM_ACTIVITY_GROUPING);
+            if (value != null && !Strings.isNullOrEmpty(value.toString())) {
+                groupings.put(value.toString(), ACTIVITY);
+            }
+            value = parameters.get(PARAM_ISSUE_GROUPING);
+            if (value != null && !Strings.isNullOrEmpty(value.toString())) {
+                groupings.put(value.toString(), ISSUE);
+            }
+
+            Integer offset = 0;
+            do {
+                List<TimeEntry> entries = redmineManager.getTimeEntryManager().getTimeEntries(params).getResults();
+                if (entries.size() > 0) {
+                    for (TimeEntry entry : entries) {
+                        if (entry.getHours().floatValue() != 0) {
+                            processTimeEntry(entry);
+                        }
+                    }
+                    params.put(OFFSET, (offset += entries.size()).toString());
+                } else {
+                    break;
+                }
+            } while (true);
+            return save();
+        }
+
+        private void processTimeEntry(TimeEntry entry) throws RedmineException {
+            for (int level = 0; level <= groupings.size(); level++) {
+                String entryKey = key(entry, level);
+                Map<String, Float> line = data.get(entryKey);
+                if (line == null) {
+                    line = new TreeMap<>();
+                    data.put(entryKey, line);
+                }
+                // Detail
+                String detailKey = detailFormat.format(entry.getSpentOn());
+                Float time = line.get(detailKey);
+                if (time == null) {
+                    time = new Float(0);
+                }
+                time += entry.getHours();
+                line.put(detailKey, time);
+                // Total
+                time = line.get(TOTAL);
+                if (time == null) {
+                    time = new Float(0);
+                }
+                time += entry.getHours();
+                line.put(TOTAL, time);
+            }
+        }
+
+        private String key(TimeEntry entry, int level) throws RedmineException {
+            StringBuffer key = new StringBuffer("");
+            String[] groupValues = groupings.values().toArray(new String[] {});
+            for (Integer i = 0; i < level; i++) {
+                String groupValue;
+                switch (groupValues[i]) {
+                case PROJECT:
+                    groupValue = entry.getProjectName();
+                    break;
+                case USER:
+                    groupValue = entry.getUserName();
+                    break;
+                case ACTIVITY:
+                    groupValue = entry.getActivityName();
+                    break;
+                default:
+                    Issue issue = getIssue(entry.getIssueId());
+                    groupValue = issue.getTracker().getName() + " #" + issue.getId() + ": " + issue.getSubject();
+                    break;
+                }
+                key.append((key.length() > 0 ? DELIMITER : "") + groupValue);
+            }
+            if (key.length() == 0) {
+                key.append(TOTAL);
+            }
+            return key.toString();
+        }
+
+        private Issue getIssue(int issueId) throws RedmineException {
+            Issue issue = issueCache.get(issueId);
+            if (issue == null) {
+                issue = getIssueById(issueId);
+                issueCache.put(issueId, issue);
+            }
+            return issue;
+        }
+
+        private List<FileVariable> save() throws IOException {
+            if (!debug && resultDef == null) {
+                return null;
+            }
+            String filePath = excelFile == null ? SPENT_TIME_REPORT_FILENAME : excelFile;
+            Workbook wb = null;
+            if (filePath.endsWith(FILE_SUFFIX_XLS)) {
+                wb = new HSSFWorkbook();
+            } else if (filePath.endsWith(FILE_SUFFIX_XLSX)) {
+                wb = new XSSFWorkbook();
+            } else {
+                return null;
+            }
+            CellStyle numberCellStyle = wb.createCellStyle();
+            numberCellStyle.setAlignment(HorizontalAlignment.RIGHT);
+            Sheet sheet = wb.createSheet();
+            if (data.size() > 0) {
+                int rowNum = 0;
+                Set<String> columnNames = data.get(TOTAL).keySet();
+                for (Map.Entry<String, Map<String, Float>> line : data.entrySet()) {
+                    int columnNum = 0;
+                    Row row = sheet.createRow(rowNum++);
+                    if (rowNum == 1) {
+                        if (groupings.size() > 0) {
+                            for (Map.Entry<String, String> group : groupings.entrySet()) {
+                                Cell cell = row.createCell(columnNum++);
+                                cell.setCellValue(group.getValue());
+                                sheet.setColumnWidth(cell.getColumnIndex(), GROUPING_COLUMN_WIDTH);
+                            }
+                        } else {
+                            row.createCell(columnNum++);
+                        }
+                        for (String columnName : columnNames) {
+                            Cell cell = row.createCell(columnNum++);
+                            cell.setCellValue(columnName);
+                            cell.setCellStyle(numberCellStyle);
+                        }
+                        columnNum = 0;
+                        row = sheet.createRow(rowNum++);
+                    }
+                    String[] groupValues = line.getKey().split(DELIMITER);
+                    if (groupings.size() > 0) {
+                        for (int i = 0; i < groupings.size(); i++) {
+                            Cell cell = row.createCell(columnNum++);
+                            if (i == groupValues.length - 1) {
+                                cell.setCellValue(groupValues[i]);
+                            }
+                        }
+                    } else {
+                        row.createCell(columnNum++).setCellValue(groupValues[0]);
+                    }
+                    for (String columnName : columnNames) {
+                        Cell cell = row.createCell(columnNum++);
+                        Float time = line.getValue().get(columnName);
+                        if (time != null && time.floatValue() != 0) {
+                            cell.setCellValue(String.format("%.2f", time));
+                            cell.setCellStyle(numberCellStyle);
+                            sheet.setColumnWidth(cell.getColumnIndex(), TIME_COLUMN_WIDTH);
+                        }
+                    }
+                }
+            }
+            try {
+                filePath = filePath.replaceAll(REGEXP_NOW, FORMAT_TIMESTAMP.format(new Date()));
+                if (debug && !Strings.isNullOrEmpty(excelFile)) {
+                    try (OutputStream os = new FileOutputStream(filePath)) {
+                        wb.write(os);
+                    }
+                }
+                if (resultDef != null) {
+                    List<FileVariable> result = Lists.newArrayList();
+                    FileVariableImpl fileVariable = new FileVariableImpl(new File(filePath).getName(),
+                            wb instanceof XSSFWorkbook ? MediaType.OOXML_SHEET.toString() : MediaType.MICROSOFT_EXCEL.toString());
+                    try (ByteArrayOutputStream os = new ByteArrayOutputStream()) {
+                        wb.write(os);
+                        fileVariable.setData(os.toByteArray());
+                    }
+                    result.add(fileVariable);
+                    return result;
+                }
+            } finally {
+                wb.close();
+            }
+            return null;
+        }
+
     }
 
 }
