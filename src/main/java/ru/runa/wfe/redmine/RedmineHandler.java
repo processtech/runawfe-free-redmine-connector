@@ -7,6 +7,7 @@ import com.google.common.collect.Maps;
 import com.google.common.net.MediaType;
 import com.taskadapter.redmineapi.AttachmentManager;
 import com.taskadapter.redmineapi.Include;
+import com.taskadapter.redmineapi.Params;
 import com.taskadapter.redmineapi.RedmineException;
 import com.taskadapter.redmineapi.RedmineManager;
 import com.taskadapter.redmineapi.RedmineManagerFactory;
@@ -14,13 +15,17 @@ import com.taskadapter.redmineapi.bean.Attachment;
 import com.taskadapter.redmineapi.bean.Issue;
 import com.taskadapter.redmineapi.bean.IssueFactory;
 import com.taskadapter.redmineapi.bean.IssuePriority;
+import com.taskadapter.redmineapi.bean.IssueRelation;
 import com.taskadapter.redmineapi.bean.IssueStatus;
+import com.taskadapter.redmineapi.bean.Journal;
+import com.taskadapter.redmineapi.bean.JournalDetail;
 import com.taskadapter.redmineapi.bean.Project;
 import com.taskadapter.redmineapi.bean.TimeEntry;
 import com.taskadapter.redmineapi.bean.TimeEntryActivity;
 import com.taskadapter.redmineapi.bean.TimeEntryFactory;
 import com.taskadapter.redmineapi.bean.Tracker;
 import com.taskadapter.redmineapi.bean.User;
+import com.taskadapter.redmineapi.internal.ResultsWrapper;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
@@ -36,6 +41,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import org.apache.commons.lang.NotImplementedException;
@@ -64,6 +70,7 @@ public class RedmineHandler extends CommonParamBasedHandler {
     private static final Format FORMAT_YEAR = new SimpleDateFormat("yyyy");
     private static final Format FORMAT_MONTH = new SimpleDateFormat("yyyy-MM");
     private static final Format FORMAT_DATE = new SimpleDateFormat("yyyy-MM-dd");
+    private static final Format FORMAT_DATETIME = new SimpleDateFormat("yyyy-MM-dd HH:mm");
     private static final Format FORMAT_TIMESTAMP = new SimpleDateFormat("yyyyMMddHHmmss");
 
     private static final String CURRENT_USER = "currentUser";
@@ -75,9 +82,11 @@ public class RedmineHandler extends CommonParamBasedHandler {
     private static final String FILE_SUFFIX_XLS = ".xls";
     private static final String FILE_SUFFIX_XLSX = ".xlsx";
 
+    private static final String INPUT_PARAM_CONFIG = "config";
     private static final String INPUT_PARAM_ACTIVITY = "activity";
     private static final String INPUT_PARAM_PARAMS = "params";
     private static final String INPUT_PARAM_EXCEL_FILE = "excelFile";
+    private static final String INPUT_PARAM_NEW_ATTACHMENTS = "newAttachments";
     private static final String OUTPUT_PARAM_RESULT = "result";
 
     private static final String DOT = ".";
@@ -90,6 +99,8 @@ public class RedmineHandler extends CommonParamBasedHandler {
     private static final String DEFAULT = "default";
     private static final String LIMIT = "limit";
     private static final String OFFSET = "offset";
+
+    private static final String RELATION_TYPE_RELATES = "relates";
 
     private RedmineManager redmineManager;
     private String currentUserLogin;
@@ -107,7 +118,7 @@ public class RedmineHandler extends CommonParamBasedHandler {
 
     @Override
     protected void executeAction(HandlerData handlerData) throws Exception {
-        config = handlerData.getInputParamValue("config");
+        config = handlerData.getInputParamValue(INPUT_PARAM_CONFIG);
         if (config != null) {
             redmineManager = RedmineManagerFactory.createWithApiKey((String) config.get(REDMINE_URL), (String) config.get(REDMINE_API_ACCESS_KEY));
             currentUserLogin = (String) config.get(CURRENT_USER, "Administrator");
@@ -117,8 +128,7 @@ public class RedmineHandler extends CommonParamBasedHandler {
         parameters = handlerData.getInputParamValue(INPUT_PARAM_PARAMS);
         excelFile = handlerData.getInputParamValue(INPUT_PARAM_EXCEL_FILE);
 
-        Map<String, ParamDef> outputParams = handlerData.getOutputParams();
-        if (outputParams.size() > 0) {
+        if (handlerData.getOutputParams().size() > 0) {
             resultDef = handlerData.getOutputParamNotNull(OUTPUT_PARAM_RESULT);
             resultVariable = handlerData.getVariableProvider().getVariable(resultDef.getVariableName());
             resultVariableDefinition = resultVariable.getDefinition();
@@ -214,12 +224,159 @@ public class RedmineHandler extends CommonParamBasedHandler {
         case createSpentTimeReport:
             result = createSpentTimeReport();
             break;
+        case getIssueHistory:
+            result = getIssueHistory();
+            break;
+        case getIssueLabels:
+            result = getIssueLabels();
+            break;
         default:
             throw new NotImplementedException("Activity " + activity.name() + " not implemented.");
         }
         if (result != null) {
             handlerData.setOutputParam(OUTPUT_PARAM_RESULT, result);
         }
+    }
+
+    private List<String> getIssueLabels() throws Exception {
+        /*!
+        Params params = new Params()
+                .add("f[]", "project_id").add("op[project_id]", "=").add("v[project_id][]", "Управление ПТ")
+                .add("f[]", "status_id").add("op[status_id]", "=").add("v[status_id][]", "New")
+                .add("f[]", "assigned_to_id").add("op[assigned_to_id]", "=").add("v[assigned_to_id][]", "Administrator");
+                */
+
+        List<String> issueLabels = Lists.newArrayList();
+        String statusId = (String) parameters.get(Issue.STATUS_NAME.getName());
+        if (Strings.isNullOrEmpty(statusId)) {
+            statusId = "*";
+        } else {
+            statusId = getStatusByName(statusId).getId().toString();
+        }
+        String assignedToId = (String) parameters.get(Issue.ASSIGNEE_NAME.getName());
+        if (Strings.isNullOrEmpty(assignedToId)) {
+            assignedToId = "*";
+        } else {
+            assignedToId = getUserByLogin(assignedToId).getId().toString();
+        }
+        Params params = new Params().add(LIMIT, "1000"/* TODO */).add("status_id", statusId).add("assigned_to_id", assignedToId);
+        String projectId = (String) parameters.get(Issue.PROJECT_NAME.getName());
+        if (!Strings.isNullOrEmpty(projectId)) {
+            params.add("project_id", getProjectByName(projectId).getId().toString());
+        }
+        ResultsWrapper<Issue> issues = redmineManager.getIssueManager().getIssues(params);
+        for (Issue issue : issues.getResults()) {
+            issueLabels.add(issue.getId() + ": " + issue.getSubject());
+        }
+        return issueLabels;
+    }
+
+    private Map<String, String> statuses;
+    private Map<String, String> users;
+    private Map<String, String> priorities;
+    private Map<String, String> trackers;
+
+    private String asString(JournalDetail detail) throws RedmineException {
+        String name = detail.getName();
+        String oldValue = detail.getOldValue();
+        String newValue = detail.getNewValue();
+        switch (name) {
+        case "status_id":
+            name = "Статус";
+            if (statuses == null) {
+                statuses = new HashMap<>();
+                for (IssueStatus status : redmineManager.getIssueManager().getStatuses()) {
+                    statuses.put(status.getId().toString(), status.getName());
+                }
+            }
+            oldValue = statuses.get(oldValue);
+            newValue = statuses.get(newValue);
+            break;
+        case "assigned_to_id":
+            name = "Назначено";
+            if (users == null) {
+                users = new HashMap<>();
+                for (User user : redmineManager.getUserManager().getUsers()) {
+                    users.put(user.getId().toString(), user.getFullName());
+                }
+            }
+            oldValue = users.get(oldValue);
+            newValue = users.get(newValue);
+            break;
+        case "priority_id":
+            name = "Приоритет";
+            if (priorities == null) {
+                priorities = new HashMap<>();
+                for (IssuePriority priority : redmineManager.getIssueManager().getIssuePriorities()) {
+                    priorities.put(priority.getId().toString(), priority.getName());
+                }
+            }
+            oldValue = priorities.get(oldValue);
+            newValue = priorities.get(newValue);
+            break;
+        case "tracker_id":
+            name = "Трекер";
+            if (trackers == null) {
+                trackers = new HashMap<>();
+                for (Tracker tracker : redmineManager.getIssueManager().getTrackers()) {
+                    trackers.put(tracker.getId().toString(), tracker.getName());
+                }
+            }
+            oldValue = trackers.get(oldValue);
+            newValue = trackers.get(newValue);
+            break;
+        case "estimated_hours":
+            name = "Плановая трудоёмкость";
+            break;
+        case "subject":
+            name = "Тема";
+            break;
+        case "description":
+            name = "Описание";
+            break;
+        case "done_ratio":
+            name = "Процент выполнения";
+            break;
+        case "parent_id":
+            name = "Родительская задача";
+            break;
+        case "relates":
+            name = "Связанная задача";
+            break;
+        case "due_date":
+            name = "Срок реализации";
+            break;
+        case "start_date":
+            name = "Дата начала";
+            break;
+        }
+        String info = "\nАтрибут [" + name + "]";
+        if (oldValue == null) {
+            info += " добавлен [" + newValue + "]";
+        } else {
+            info += " изменён: было [" + oldValue + "] стало [" + newValue + "]";
+        }
+        return info;
+    }
+
+    private List<String> getIssueHistory() throws Exception {
+        Issue issue = redmineManager.getIssueManager().getIssueById(asInteger(parameters.get(Issue.DATABASE_ID.getName())), Include.journals);
+        List<String> history = Lists.newArrayList();
+        for (Journal journal : issue.getJournals()) {
+            String info = FORMAT_DATETIME.format(journal.getCreatedOn());
+            if (!Strings.isNullOrEmpty(journal.getNotes())) {
+                info += "\n" + journal.getNotes();
+            }
+            for (JournalDetail detail : journal.getDetails()) {
+                if (detail.getProperty().equals("attachment")) {
+                    info += "\nДобавлен файл " + detail.getNewValue();
+                } else { // attribute
+                    info += asString(detail);
+                }
+            }
+            history.add(info);
+        }
+        return history;
     }
 
     private List<FileVariable> createSpentTimeReport() throws Exception {
@@ -291,13 +448,16 @@ public class RedmineHandler extends CommonParamBasedHandler {
     }
 
     private List<UserTypeMap> createTimeEntry() throws Exception {
-        List<UserTypeMap> result = Lists.newArrayList();
         TimeEntry entry = asTimeEntry(parameters, null);
         redmineManager.setOnBehalfOfUser(entry.getUserName());
-        result.add(asUserTypeMap(redmineManager.getTimeEntryManager().createTimeEntry(entry)));
+        entry = redmineManager.getTimeEntryManager().createTimeEntry(entry);
         redmineManager.setOnBehalfOfUser(null);
-        save(result);
-        return result;
+        if (resultDef != null) {
+            List<UserTypeMap> result = Lists.newArrayList(asUserTypeMap(entry));
+            save(result);
+            return result;
+        }
+        return null;
     }
 
     private TimeEntry asTimeEntry(UserTypeMap utm, TimeEntry entry) throws RedmineException {
@@ -375,7 +535,7 @@ public class RedmineHandler extends CommonParamBasedHandler {
     }
 
     private void uploadAttachments() throws Exception {
-        List<FileVariable> fileList = (List<FileVariable>) parameters.get("newAttachments");
+        List<FileVariable> fileList = (List<FileVariable>) parameters.get(INPUT_PARAM_NEW_ATTACHMENTS);
         Set<FileVariable> validFiles = new HashSet<>();
         for (FileVariable file : fileList) {
             if (file != null) {
@@ -449,7 +609,7 @@ public class RedmineHandler extends CommonParamBasedHandler {
     }
     
     private Issue getIssueById(int id) throws RedmineException {
-        return redmineManager.getIssueManager().getIssueById(id, Include.journals, Include.attachments, Include.changesets);
+        return redmineManager.getIssueManager().getIssueById(id, Include.relations);
     }
 
     private UserTypeMap asUserTypeMap(Issue issue) {
@@ -482,18 +642,27 @@ public class RedmineHandler extends CommonParamBasedHandler {
             utm.put(Issue.TRACKER.getName() + DOT + ID, tracker.getId());
             utm.put(Issue.TRACKER.getName() + DOT + NAME, tracker.getName());
         }
-        // TODO utm.put(Issue.JOURNALS.getName(), issue.getJournals());
-        // TODO utm.put(Issue.CHANGESETS.getName(), issue.getChangesets());
-        // TODO utm.put(Issue.ATTACHMENTS.getName(), issue.getAttachments());
-        // TODO utm.put("pullRequest", issue.getCustomFieldByName("pullRequest"));
+        if (issue.getRelations().size() > 0) {
+            List<Integer> issueToIds = Lists.newArrayList();
+            for (IssueRelation relation : issue.getRelations()) {
+                issueToIds.add(relation.getIssueToId());
+            }
+            utm.put(Issue.RELATIONS.getName(), issueToIds);
+        }
         return utm;
     }
 
     private List<UserTypeMap> createIssue() throws Exception {
         redmineManager.setOnBehalfOfUser(currentUserLogin);
         Issue newIssue = redmineManager.getIssueManager().createIssue(asIssue(parameters, null));
+        addRelations(newIssue, parameters);
         redmineManager.setOnBehalfOfUser(null);
-        return Lists.newArrayList(asUserTypeMap(newIssue));
+        if (resultDef != null) {
+            List<UserTypeMap> result = Lists.newArrayList(asUserTypeMap(newIssue));
+            save(result);
+            return result;
+        }
+        return null;
     }
 
     private Issue asIssue(UserTypeMap utm, Issue issue) throws RedmineException {
@@ -503,26 +672,35 @@ public class RedmineHandler extends CommonParamBasedHandler {
         }
         issue.setParentId(asInteger(utm.get(Issue.PARENT_ID.getName())));
         issue.setDescription((String) utm.get(Issue.DESCRIPTION.getName()));
-        issue.setStatusId(asInteger(utm.get(Issue.STATUS_ID.getName())));
-        issue.setStatusName((String) utm.get(Issue.STATUS_NAME.getName()));
-        Object value = utm.get(Issue.PRIORITY_ID.getName());
+        Object value = utm.get(Issue.STATUS_NAME.getName());
         if (value == null) {
-            String name = (String) utm.get(Issue.PRIORITY_TEXT.getName());
-            if (name != null) {
-                value = getIssuePriorityByName(name).getId();
-            } else {
-                throw new RedmineException("IssuePriority undefined");
-            }
+            value = utm.get(Issue.STATUS_ID.getName());
+        } else {
+            value = getStatusByName(value.toString()).getId();
+        }
+        if (value == null) {
+            throw new RedmineException("Issue status undefined");
+        }
+        issue.setStatusId(asInteger(value));
+        issue.setStatusName((String) utm.get(Issue.STATUS_NAME.getName()));
+        value = utm.get(Issue.PRIORITY_TEXT.getName());
+        if (value == null) {
+            value = utm.get(Issue.PRIORITY_ID.getName());
+        } else {
+            value = getIssuePriorityByName(value.toString()).getId();
+        }
+        if (value == null) {
+            throw new RedmineException("Issue priority undefined");
         }
         issue.setPriorityId(asInteger(value));
-        value = utm.get(Issue.ASSIGNEE_ID.getName());
+        value = utm.get(Issue.ASSIGNEE_NAME.getName());
         if (value == null) {
-            String name = (String) utm.get(Issue.ASSIGNEE_NAME.getName());
-            if (name != null) {
-                value = getUserByLogin(name).getId();
-            } else {
-                throw new RedmineException("Assignee undefined");
-            }
+            value = utm.get(Issue.ASSIGNEE_ID.getName());
+        } else {
+            value = getUserByLogin(value.toString()).getId();
+        }
+        if (value == null) {
+            throw new RedmineException("Assignee undefined");
         }
         issue.setAssigneeId(asInteger(value));
         issue.setAssigneeName((String) utm.get(Issue.ASSIGNEE_NAME.getName()));
@@ -540,13 +718,34 @@ public class RedmineHandler extends CommonParamBasedHandler {
         if (trackerName != null) {
             issue.setTracker(project.getTrackerByName(trackerName));
         }
-        // TODO issue.addJournals(journals);
-        // TODO issue.addChangesets(changesets);
-        // TODO issue.addAttachments(attachments);
-        // TODO issue.addCustomField(pullRequest);
+        addRelations(issue, utm);
         return issue;
     }
     
+    private void addRelations(Issue issue, UserTypeMap utm) throws RedmineException {
+        Objects.requireNonNull(issue);
+        Objects.requireNonNull(utm);
+        if (issue.getId() != null) {
+            Object value = utm.get(Issue.RELATIONS.getName());
+            if (value != null) {
+                List<Long> utmIssueToIds = (List<Long>) value;
+                List<Long> issueToIds = Lists.newArrayList();
+                for (IssueRelation relation : issue.getRelations()) {
+                    Long issueToId = relation.getIssueToId().longValue();
+                    issueToIds.add(issueToId);
+                    if (!utmIssueToIds.contains(issueToId)) {
+                        redmineManager.getIssueManager().deleteRelation(relation.getId());
+                    }
+                }
+                for (Long issueToId : utmIssueToIds) {
+                    if (issueToId != null && !issueToIds.contains(issueToId)) {
+                        redmineManager.getIssueManager().createRelation(issue.getId(), asInteger(issueToId), RELATION_TYPE_RELATES);
+                    }
+                }
+            }
+        }
+    }
+
     private Float asFloat(Object value) {
         if (value != null && value instanceof Double) {
             return ((Double) value).floatValue();
@@ -599,7 +798,16 @@ public class RedmineHandler extends CommonParamBasedHandler {
         return utm;
     }
 
-    private List<String> getStatusNames() throws Exception {
+    private IssueStatus getStatusByName(String name) throws RedmineException {
+        for (IssueStatus status : redmineManager.getIssueManager().getStatuses()) {
+            if (status.getName().equals(name)) {
+                return status;
+            }
+        }
+        throw new RedmineException("Issue status '" + name + "' not found");
+    }
+
+    private List<String> getStatusNames() throws RedmineException {
         List<String> result = Lists.newArrayList();
         for (IssueStatus status : redmineManager.getIssueManager().getStatuses()) {
             result.add(status.getName());
@@ -784,7 +992,7 @@ public class RedmineHandler extends CommonParamBasedHandler {
         return result;
     }
 
-    protected enum Activities {
+    private enum Activities {
         getActivities("Получить список действий в Redmine", true),
         getActivityLabels("Получить список названий действий в Redmine", true),
         getActivityIdByLabel("Получить идентификатор действия в Redmine по названию", true),
@@ -813,7 +1021,9 @@ public class RedmineHandler extends CommonParamBasedHandler {
         getTimeEntries("Получить затраты времени по заданному критерию поиска", true),
         updateTimeEntry("Изменить затраченное время", false),
         deleteTimeEntry("Удалить затраченное время", false),
-        createSpentTimeReport("Создать отчёт о затраченном времени", false);
+        createSpentTimeReport("Создать отчёт о затраченном времени", false),
+        getIssueHistory("Получить историю задачи", true),
+        getIssueLabels("Получить список задач", true);
 
         private String label;
         private boolean visible;
