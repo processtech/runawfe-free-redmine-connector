@@ -544,8 +544,9 @@ public class RedmineHandler extends CommonParamBasedHandler {
                 }
             }
         }
+        Integer issueId = asInteger(parameters.get(Issue.DATABASE_ID.getName()));
         redmineManager.setOnBehalfOfUser(currentUserLogin);
-        Issue issue = redmineManager.getIssueManager().getIssueById(asInteger(parameters.get(Issue.DATABASE_ID.getName())), Include.attachments);
+        Issue issue = redmineManager.getIssueManager().getIssueById(issueId, Include.attachments);
         Collection<Attachment> collect = upload(validFiles, redmineManager.getAttachmentManager());
         if ((collect != null) && (collect.size() > 0)) {
             issue.addAttachments(collect);
@@ -599,8 +600,9 @@ public class RedmineHandler extends CommonParamBasedHandler {
 
     private void updateIssue() throws Exception {
         Issue issue = getIssueById(asInteger(parameters.get(Issue.DATABASE_ID.getName())));
+	issue = asIssue(parameters, issue);
         redmineManager.setOnBehalfOfUser(currentUserLogin);
-        redmineManager.getIssueManager().update(asIssue(parameters, issue));
+        redmineManager.getIssueManager().update(issue);
         redmineManager.setOnBehalfOfUser(null);
     }
 
@@ -653,8 +655,9 @@ public class RedmineHandler extends CommonParamBasedHandler {
     }
 
     private List<UserTypeMap> createIssue() throws Exception {
+        Issue newIssue = asIssue(parameters, null);
         redmineManager.setOnBehalfOfUser(currentUserLogin);
-        Issue newIssue = redmineManager.getIssueManager().createIssue(asIssue(parameters, null));
+        newIssue = redmineManager.getIssueManager().createIssue(newIssue);
         addRelations(newIssue, parameters);
         redmineManager.setOnBehalfOfUser(null);
         if (resultDef != null) {
