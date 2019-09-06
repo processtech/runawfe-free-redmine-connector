@@ -714,6 +714,7 @@ public class RedmineHandler extends CommonParamBasedHandler {
         issue.setCreatedOn((Date) utm.get(Issue.CREATED_ON.getName()));
         issue.setUpdatedOn((Date) utm.get(Issue.UPDATED_ON.getName()));
         issue.setClosedOn((Date) utm.get(Issue.CLOSED_ON.getName()));
+        issue.setNotes((String) utm.get(Issue.NOTES.getName()));
         String trackerName = (String) utm.get(Issue.TRACKER.getName() + DOT + NAME);
         if (trackerName != null) {
             issue.setTracker(project.getTrackerByName(trackerName));
