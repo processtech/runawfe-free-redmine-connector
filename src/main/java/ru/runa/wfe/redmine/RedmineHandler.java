@@ -652,7 +652,7 @@ public class RedmineHandler extends CommonParamBasedHandler {
         if (issue.getRelations().size() > 0) {
             List<Integer> issueToIds = Lists.newArrayList();
             for (IssueRelation relation : issue.getRelations()) {
-                issueToIds.add(relation.getIssueToId());
+                issueToIds.add(relation.getIssueId());
             }
             utm.put(Issue.RELATIONS.getName(), issueToIds);
         }
@@ -739,7 +739,7 @@ public class RedmineHandler extends CommonParamBasedHandler {
                 List<Long> utmIssueToIds = (List<Long>) value;
                 List<Long> issueToIds = Lists.newArrayList();
                 for (IssueRelation relation : issue.getRelations()) {
-                    Long issueToId = relation.getIssueToId().longValue();
+                    Long issueToId = relation.getIssueId().longValue();
                     issueToIds.add(issueToId);
                     if (!utmIssueToIds.contains(issueToId)) {
                         redmineManager.getIssueManager().deleteRelation(relation.getId());
