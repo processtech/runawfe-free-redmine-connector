@@ -257,7 +257,7 @@ public class RedmineHandler extends CommonParamBasedHandler {
         if (Strings.isNullOrEmpty(assignedToId)) {
             assignedToId = "*";
         } else {
-            assignedToId = getUserByLogin(assignedToId).getId().toString();
+            assignedToId = getUserByLoginOrFullName(assignedToId).getId().toString();
         }
         Params params = new Params().add(LIMIT, "1000"/* TODO */).add("status_id", statusId).add("assigned_to_id", assignedToId);
         String projectId = (String) parameters.get(Issue.PROJECT_NAME.getName());
@@ -363,7 +363,7 @@ public class RedmineHandler extends CommonParamBasedHandler {
         Issue issue = redmineManager.getIssueManager().getIssueById(asInteger(parameters.get(Issue.DATABASE_ID.getName())), Include.journals);
         List<String> history = Lists.newArrayList();
         for (Journal journal : issue.getJournals()) {
-            String info = FORMAT_DATETIME.format(journal.getCreatedOn());
+            String info = FORMAT_DATETIME.format(journal.getCreatedOn()) + " - " + journal.getUser().getFullName();
             if (!Strings.isNullOrEmpty(journal.getNotes())) {
                 info += "\n" + journal.getNotes();
             }
@@ -410,7 +410,7 @@ public class RedmineHandler extends CommonParamBasedHandler {
         }
         value = parameters.get(TimeEntry.USER_NAME.getName());
         if (value != null && !Strings.isNullOrEmpty(value.toString())) {
-            params.put("user_id", getUserByLogin(value.toString()).getId().toString());
+            params.put("user_id", getUserByLoginOrFullName(value.toString()).getId().toString());
         }
         value = parameters.get(TimeEntry.SPENT_ON.getName());
         if (value != null) {
@@ -471,7 +471,7 @@ public class RedmineHandler extends CommonParamBasedHandler {
         entry.setProjectId(getProjectByName(projectName).getId());
         String activityName = (String) utm.get(TimeEntry.ACTIVITY_NAME.getName());
         entry.setActivityId(getTimeEntryActivityByName(activityName).getId());
-        User user = getUserByLogin((String) utm.get(TimeEntry.USER_NAME.getName()));
+        User user = getUserByLoginOrFullName((String) utm.get(TimeEntry.USER_NAME.getName()));
         entry.setUserId(user.getId());
         entry.setUserName(user.getLogin());
         entry.setCreatedOn((Date) utm.get(TimeEntry.CREATED_ON.getName()));
@@ -614,7 +614,7 @@ public class RedmineHandler extends CommonParamBasedHandler {
         return redmineManager.getIssueManager().getIssueById(id, Include.relations);
     }
 
-    private UserTypeMap asUserTypeMap(Issue issue) {
+    private UserTypeMap asUserTypeMap(Issue issue) throws RedmineException {
         UserType userType = ((ListFormat) resultVariableFormat).getComponentUserType(0);
         UserTypeMap utm = new UserTypeMap(userType);
         utm.put(Issue.DATABASE_ID.getName(), issue.getId());
@@ -629,6 +629,13 @@ public class RedmineHandler extends CommonParamBasedHandler {
         utm.put(Issue.PRIORITY_TEXT.getName(), issue.getPriorityText());
         utm.put(Issue.ASSIGNEE_ID.getName(), issue.getAssigneeId());
         utm.put(Issue.ASSIGNEE_NAME.getName(), issue.getAssigneeName());
+        Integer assigneeId = issue.getAssigneeId();
+        if (assigneeId != null) {
+            User assignee = redmineManager.getUserManager().getUserById(assigneeId);
+            if (assignee != null) {
+                utm.put(Issue.ASSIGNEE_NAME.getName(), assignee.getLogin());
+            }
+        }
         utm.put(Issue.START_DATE.getName(), issue.getStartDate());
         utm.put(Issue.DUE_DATE.getName(), issue.getDueDate());
         utm.put(Issue.DONE_RATIO.getName(), issue.getDoneRatio());
@@ -647,7 +654,7 @@ public class RedmineHandler extends CommonParamBasedHandler {
         if (issue.getRelations().size() > 0) {
             List<Integer> issueToIds = Lists.newArrayList();
             for (IssueRelation relation : issue.getRelations()) {
-                issueToIds.add(relation.getIssueToId());
+                issueToIds.add(relation.getIssueId());
             }
             utm.put(Issue.RELATIONS.getName(), issueToIds);
         }
@@ -700,7 +707,7 @@ public class RedmineHandler extends CommonParamBasedHandler {
         if (value == null) {
             value = utm.get(Issue.ASSIGNEE_ID.getName());
         } else {
-            value = getUserByLogin(value.toString()).getId();
+            value = getUserByLoginOrFullName(value.toString()).getId();
         }
         if (value == null) {
             throw new RedmineException("Assignee undefined");
@@ -717,6 +724,7 @@ public class RedmineHandler extends CommonParamBasedHandler {
         issue.setCreatedOn((Date) utm.get(Issue.CREATED_ON.getName()));
         issue.setUpdatedOn((Date) utm.get(Issue.UPDATED_ON.getName()));
         issue.setClosedOn((Date) utm.get(Issue.CLOSED_ON.getName()));
+        issue.setNotes((String) utm.get(Issue.NOTES.getName()));
         String trackerName = (String) utm.get(Issue.TRACKER.getName() + DOT + NAME);
         if (trackerName != null) {
             issue.setTracker(project.getTrackerByName(trackerName));
@@ -734,7 +742,7 @@ public class RedmineHandler extends CommonParamBasedHandler {
                 List<Long> utmIssueToIds = (List<Long>) value;
                 List<Long> issueToIds = Lists.newArrayList();
                 for (IssueRelation relation : issue.getRelations()) {
-                    Long issueToId = relation.getIssueToId().longValue();
+                    Long issueToId = relation.getIssueId().longValue();
                     issueToIds.add(issueToId);
                     if (!utmIssueToIds.contains(issueToId)) {
                         redmineManager.getIssueManager().deleteRelation(relation.getId());
@@ -925,9 +933,9 @@ public class RedmineHandler extends CommonParamBasedHandler {
         }
     }
 
-    private User getUserByLogin(String login) throws RedmineException {
+    private User getUserByLoginOrFullName(String login) throws RedmineException {
         for (User user : redmineManager.getUserManager().getUsers()) {
-            if (user.getLogin().equals(login)) {
+            if (user.getLogin().equals(login) || user.getFullName().equals(login)) {
                 return user;
             }
         }
@@ -1137,7 +1145,7 @@ public class RedmineHandler extends CommonParamBasedHandler {
             }
             value = parameters.get(PARAM_USER_LOGIN);
             if (value != null && !Strings.isNullOrEmpty(value.toString())) {
-                params.put(RM_USER_ID, getUserByLogin(value.toString()).getId().toString());
+                params.put(RM_USER_ID, getUserByLoginOrFullName(value.toString()).getId().toString());
             }
             value = parameters.get(PARAM_START_DATE);
             Object value2 = parameters.get(PARAM_END_DATE);
