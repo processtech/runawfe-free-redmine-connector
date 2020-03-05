@@ -449,13 +449,17 @@ public class RedmineHandler extends CommonParamBasedHandler {
 
     private List<UserTypeMap> createTimeEntry() throws Exception {
         TimeEntry entry = asTimeEntry(parameters, null);
-        redmineManager.setOnBehalfOfUser(entry.getUserName());
-        entry = redmineManager.getTimeEntryManager().createTimeEntry(entry);
-        redmineManager.setOnBehalfOfUser(null);
-        if (resultDef != null) {
-            List<UserTypeMap> result = Lists.newArrayList(asUserTypeMap(entry));
-            save(result);
-            return result;
+        if (entry.getHours() != null && entry.getHours() > 0) {
+            redmineManager.setOnBehalfOfUser(entry.getUserName());
+            entry = redmineManager.getTimeEntryManager().createTimeEntry(entry);
+            redmineManager.setOnBehalfOfUser(null);
+            if (resultDef != null) {
+                entry.setHours(0f);
+                List<UserTypeMap> result = Lists.newArrayList(asUserTypeMap(entry));
+                save(result);
+                return result;
+            }
+
         }
         return null;
     }
@@ -553,6 +557,7 @@ public class RedmineHandler extends CommonParamBasedHandler {
             redmineManager.getIssueManager().update(issue);
         }
         redmineManager.setOnBehalfOfUser(null);
+        fileList.clear();
     }
 
     private void removeUploadedAttachments(Collection<Attachment> attachments, AttachmentManager attachmentManager) throws RedmineException {
@@ -600,9 +605,10 @@ public class RedmineHandler extends CommonParamBasedHandler {
 
     private void updateIssue() throws Exception {
         Issue issue = getIssueById(asInteger(parameters.get(Issue.DATABASE_ID.getName())));
-	issue = asIssue(parameters, issue);
         redmineManager.setOnBehalfOfUser(currentUserLogin);
-        redmineManager.getIssueManager().update(issue);
+        redmineManager.getIssueManager().update(asIssue(parameters, issue));
+        issue.setNotes(null);
+        updateRelations(issue, parameters);
         redmineManager.setOnBehalfOfUser(null);
     }
 
@@ -662,13 +668,12 @@ public class RedmineHandler extends CommonParamBasedHandler {
     }
 
     private List<UserTypeMap> createIssue() throws Exception {
-        Issue newIssue = asIssue(parameters, null);
         redmineManager.setOnBehalfOfUser(currentUserLogin);
-        newIssue = redmineManager.getIssueManager().createIssue(newIssue);
-        addRelations(newIssue, parameters);
+        Issue newIssue = redmineManager.getIssueManager().createIssue(asIssue(parameters, null));
+        updateRelations(newIssue, parameters);
         redmineManager.setOnBehalfOfUser(null);
         if (resultDef != null) {
-            List<UserTypeMap> result = Lists.newArrayList(asUserTypeMap(newIssue));
+            List<UserTypeMap> result = Lists.newArrayList(asUserTypeMap(getIssueById(newIssue.getId())));
             save(result);
             return result;
         }
@@ -729,11 +734,10 @@ public class RedmineHandler extends CommonParamBasedHandler {
         if (trackerName != null) {
             issue.setTracker(project.getTrackerByName(trackerName));
         }
-        addRelations(issue, utm);
         return issue;
     }
     
-    private void addRelations(Issue issue, UserTypeMap utm) throws RedmineException {
+    private void updateRelations(Issue issue, UserTypeMap utm) throws RedmineException {
         Objects.requireNonNull(issue);
         Objects.requireNonNull(utm);
         if (issue.getId() != null) {
