@@ -604,9 +604,9 @@ public class RedmineHandler extends CommonParamBasedHandler {
     }
 
     private void updateIssue() throws Exception {
-        Issue issue = getIssueById(asInteger(parameters.get(Issue.DATABASE_ID.getName())));
+        Issue issue = asIssue(parameters, getIssueById(asInteger(parameters.get(Issue.DATABASE_ID.getName()))));
         redmineManager.setOnBehalfOfUser(currentUserLogin);
-        redmineManager.getIssueManager().update(asIssue(parameters, issue));
+        redmineManager.getIssueManager().update(issue);
         issue.setNotes(null);
         updateRelations(issue, parameters);
         redmineManager.setOnBehalfOfUser(null);
