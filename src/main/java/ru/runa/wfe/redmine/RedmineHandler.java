@@ -668,8 +668,9 @@ public class RedmineHandler extends CommonParamBasedHandler {
     }
 
     private List<UserTypeMap> createIssue() throws Exception {
+	Issue issue = asIssue(parameters, null);
         redmineManager.setOnBehalfOfUser(currentUserLogin);
-        Issue newIssue = redmineManager.getIssueManager().createIssue(asIssue(parameters, null));
+        Issue newIssue = redmineManager.getIssueManager().createIssue(issue);
         updateRelations(newIssue, parameters);
         redmineManager.setOnBehalfOfUser(null);
         if (resultDef != null) {
