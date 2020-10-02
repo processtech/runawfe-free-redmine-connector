@@ -12,6 +12,8 @@ import com.taskadapter.redmineapi.RedmineException;
 import com.taskadapter.redmineapi.RedmineManager;
 import com.taskadapter.redmineapi.RedmineManagerFactory;
 import com.taskadapter.redmineapi.bean.Attachment;
+import com.taskadapter.redmineapi.bean.CustomFieldDefinition;
+import com.taskadapter.redmineapi.bean.CustomFieldFactory;
 import com.taskadapter.redmineapi.bean.Issue;
 import com.taskadapter.redmineapi.bean.IssueFactory;
 import com.taskadapter.redmineapi.bean.IssuePriority;
@@ -36,6 +38,7 @@ import java.text.Format;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -43,6 +46,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.Stack;
 import java.util.TreeMap;
 import org.apache.commons.lang.NotImplementedException;
 import org.apache.poi.hssf.usermodel.HSSFWorkbook;
@@ -63,7 +67,6 @@ import ru.runa.wfe.var.dto.WfVariable;
 import ru.runa.wfe.var.file.FileVariable;
 import ru.runa.wfe.var.file.FileVariableImpl;
 import ru.runa.wfe.var.format.ListFormat;
-import ru.runa.wfe.var.format.VariableFormat;
 
 public class RedmineHandler extends CommonParamBasedHandler {
     
@@ -102,6 +105,27 @@ public class RedmineHandler extends CommonParamBasedHandler {
 
     private static final String RELATION_TYPE_RELATES = "relates";
 
+    private static final String USER_LOGINS = "userLogins";
+    private static final String USERS = "users";
+    private static final String TIME_ENTRY_ACTIVITY_NAMES = "timeEntryActivityNames";
+    private static final String TIME_ENTRY_ACTIVITIES = "timeEntryActivities";
+    private static final String PROJECT_NAMES = "projectNames";
+    private static final String PROJECTS = "projects";
+    private static final String TRACKER_NAMES = "trackerNames";
+    private static final String TRACKERS = "trackers";
+    private static final String STATUS_NAMES = "statusNames";
+    private static final String STATUSES = "statuses";
+    private static final String ISSUE_PRIORITY_NAMES = "issuePriorityNames";
+    private static final String ISSUE_PRIORITIES = "issuePriorities";
+    private static final String TIME_ENTRIES_FOR_ISSUE = "timeEntriesForIssue";
+    private static final String ISSUE_HISTORY = "issueHistory";
+    private static final String RELATED_ISSUES = "relatedIssues";
+    private static final String PARENT_ISSUE = "parentIssue";
+    private static final String ISSUE_BY_ID = "issueById";
+
+    private static final String PULL_REQUEST = "pullRequest";
+    private static final String CUSTOM_FIELD_PULL_REQUEST = "Pull request";
+
     private RedmineManager redmineManager;
     private String currentUserLogin;
     private Boolean debug;
@@ -114,7 +138,7 @@ public class RedmineHandler extends CommonParamBasedHandler {
     private ParamDef resultDef;
     private WfVariable resultVariable;
     private VariableDefinition resultVariableDefinition;
-    private VariableFormat resultVariableFormat;
+    private Stack<UserType> resultUserTypes = new Stack<>();
 
     @Override
     protected void executeAction(HandlerData handlerData) throws Exception {
@@ -132,7 +156,7 @@ public class RedmineHandler extends CommonParamBasedHandler {
             resultDef = handlerData.getOutputParamNotNull(OUTPUT_PARAM_RESULT);
             resultVariable = handlerData.getVariableProvider().getVariable(resultDef.getVariableName());
             resultVariableDefinition = resultVariable.getDefinition();
-            resultVariableFormat = resultVariableDefinition.getFormatNotNull();
+            resultUserTypes.push(((ListFormat) resultVariableDefinition.getFormatNotNull()).getComponentUserType(0));
         }
 
         Object result = null;
@@ -230,12 +254,155 @@ public class RedmineHandler extends CommonParamBasedHandler {
         case getIssueLabels:
             result = getIssueLabels();
             break;
+        case getActivitiesData:
+            result = getActivitiesData();
+            break;
+        case getIssueData:
+            result = getIssueData();
+            break;
+        case getIssuesData:
+            result = getIssuesData();
+            break;
+        case getProjectsData:
+            result = getProjectsData();
+            break;
+        case getTimeEntriesData:
+            result = getTimeEntriesData();
+            break;
+        case getUsersData:
+            result = getUsersData();
+            break;
         default:
             throw new NotImplementedException("Activity " + activity.name() + " not implemented.");
         }
         if (result != null) {
             handlerData.setOutputParam(OUTPUT_PARAM_RESULT, result);
         }
+    }
+
+    private List<UserTypeMap> getActivitiesData() throws Exception {
+        UserType resultUserType = resultUserTypes.peek();
+        UserTypeMap result = new UserTypeMap(resultUserType);
+        if (resultUserType.getAttribute("activities") != null) {
+            resultUserTypes.push(((ListFormat) resultUserType.getAttribute("activities").getFormatNotNull()).getComponentUserType(0));
+            result.put("activities", getActivities());
+            resultUserTypes.pop();
+        }
+        if (resultUserType.getAttribute("activityLabels") != null) {
+            result.put("activityLabels", getActivityLabels());
+        }
+        if (resultUserType.getAttribute("activityIdByLabel") != null) {
+            result.put("activityIdByLabel", getActivityIdByLabel());
+        }
+        return Lists.newArrayList(result);
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<UserTypeMap> getIssueData() throws Exception {
+        UserType resultUserType = resultUserTypes.peek();
+        UserTypeMap result = new UserTypeMap(resultUserType);
+        UserTypeMap issueMap = null;
+        if (resultUserType.getAttribute(ISSUE_BY_ID) != null) {
+            resultUserTypes.push(((ListFormat) resultUserType.getAttribute(ISSUE_BY_ID).getFormatNotNull()).getComponentUserType(0));
+            List<UserTypeMap> issueList = getIssueById();
+            issueMap = issueList.get(0);
+            result.put(ISSUE_BY_ID, issueList);
+            resultUserTypes.pop();
+        } else {
+            throw new IllegalStateException("issue id not defined");
+        }
+        if (resultUserType.getAttribute(ISSUE_HISTORY) != null) {
+            result.put(ISSUE_HISTORY, getIssueHistory());
+        }
+        if (resultUserType.getAttribute(TIME_ENTRIES_FOR_ISSUE) != null) {
+            resultUserTypes.push(((ListFormat) resultUserType.getAttribute(TIME_ENTRIES_FOR_ISSUE).getFormatNotNull()).getComponentUserType(0));
+            result.put(TIME_ENTRIES_FOR_ISSUE, getTimeEntriesForIssue());
+            resultUserTypes.pop();
+        }
+        if (resultUserType.getAttribute(PARENT_ISSUE) != null) {
+            resultUserTypes.push(resultUserType.getAttribute(PARENT_ISSUE).getUserType());
+            Object parentId = issueMap.get(Issue.PARENT_ID.getName());
+            result.put(PARENT_ISSUE, parentId == null ? null : getParentIssue(asInteger(parentId)));
+            resultUserTypes.pop();
+        }
+        if (resultUserType.getAttribute(RELATED_ISSUES) != null) {
+            resultUserTypes.push(((ListFormat) resultUserType.getAttribute(RELATED_ISSUES).getFormatNotNull()).getComponentUserType(0));
+            result.put(RELATED_ISSUES, getRelatedIssues((List<Integer>) issueMap.get(Issue.RELATIONS.getName())));
+            resultUserTypes.pop();
+        }
+        return Lists.newArrayList(result);
+    }
+
+    private List<UserTypeMap> getIssuesData() throws Exception {
+        UserType resultUserType = resultUserTypes.peek();
+        UserTypeMap result = new UserTypeMap(resultUserType);
+        if (resultUserType.getAttribute(ISSUE_PRIORITIES) != null) {
+            resultUserTypes.push(((ListFormat) resultUserType.getAttribute(ISSUE_PRIORITIES).getFormatNotNull()).getComponentUserType(0));
+            result.put(ISSUE_PRIORITIES, getIssuePriorities());
+            resultUserTypes.pop();
+        }
+        if (resultUserType.getAttribute(ISSUE_PRIORITY_NAMES) != null) {
+            result.put(ISSUE_PRIORITY_NAMES, getIssuePriorityNames());
+        }
+        if (resultUserType.getAttribute(STATUSES) != null) {
+            resultUserTypes.push(((ListFormat) resultUserType.getAttribute(STATUSES).getFormatNotNull()).getComponentUserType(0));
+            result.put(STATUSES, getStatuses());
+            resultUserTypes.pop();
+        }
+        if (resultUserType.getAttribute(STATUS_NAMES) != null) {
+            result.put(STATUS_NAMES, getStatusNames());
+        }
+        if (resultUserType.getAttribute(TRACKERS) != null) {
+            resultUserTypes.push(((ListFormat) resultUserType.getAttribute(TRACKERS).getFormatNotNull()).getComponentUserType(0));
+            result.put(TRACKERS, getTrackers());
+            resultUserTypes.pop();
+        }
+        if (resultUserType.getAttribute(TRACKER_NAMES) != null) {
+            result.put(TRACKER_NAMES, getTrackerNames());
+        }
+        return Lists.newArrayList(result);
+    }
+
+    private List<UserTypeMap> getProjectsData() throws Exception {
+        UserType resultUserType = resultUserTypes.peek();
+        UserTypeMap result = new UserTypeMap(resultUserType);
+        if (resultUserType.getAttribute(PROJECTS) != null) {
+            resultUserTypes.push(((ListFormat) resultUserType.getAttribute(PROJECTS).getFormatNotNull()).getComponentUserType(0));
+            result.put(PROJECTS, getProjects());
+            resultUserTypes.pop();
+        }
+        if (resultUserType.getAttribute(PROJECT_NAMES) != null) {
+            result.put(PROJECT_NAMES, getProjectNames());
+        }
+        return Lists.newArrayList(result);
+    }
+
+    private List<UserTypeMap> getTimeEntriesData() throws Exception {
+        UserType resultUserType = resultUserTypes.peek();
+        UserTypeMap result = new UserTypeMap(resultUserType);
+        if (resultUserType.getAttribute(TIME_ENTRY_ACTIVITIES) != null) {
+            resultUserTypes.push(((ListFormat) resultUserType.getAttribute(TIME_ENTRY_ACTIVITIES).getFormatNotNull()).getComponentUserType(0));
+            result.put(TIME_ENTRY_ACTIVITIES, getTimeEntryActivities());
+            resultUserTypes.pop();
+        }
+        if (resultUserType.getAttribute(TIME_ENTRY_ACTIVITY_NAMES) != null) {
+            result.put(TIME_ENTRY_ACTIVITY_NAMES, getTimeEntryActivityNames());
+        }
+        return Lists.newArrayList(result);
+    }
+
+    private List<UserTypeMap> getUsersData() throws Exception {
+        UserType resultUserType = resultUserTypes.peek();
+        UserTypeMap result = new UserTypeMap(resultUserType);
+        if (resultUserType.getAttribute(USERS) != null) {
+            resultUserTypes.push(((ListFormat) resultUserType.getAttribute(USERS).getFormatNotNull()).getComponentUserType(0));
+            result.put(USERS, getUsers());
+            resultUserTypes.pop();
+        }
+        if (resultUserType.getAttribute(USER_LOGINS) != null) {
+            result.put(USER_LOGINS, getUserLogins());
+        }
+        return Lists.newArrayList(result);
     }
 
     private List<String> getIssueLabels() throws Exception {
@@ -362,7 +529,14 @@ public class RedmineHandler extends CommonParamBasedHandler {
     private List<String> getIssueHistory() throws Exception {
         Issue issue = redmineManager.getIssueManager().getIssueById(asInteger(parameters.get(Issue.DATABASE_ID.getName())), Include.journals);
         List<String> history = Lists.newArrayList();
-        for (Journal journal : issue.getJournals()) {
+        List<Journal> journals = Lists.newLinkedList(issue.getJournals());
+        journals.sort(new Comparator<Journal>() {
+            @Override
+            public int compare(Journal o1, Journal o2) {
+                return o1.getCreatedOn().compareTo(o2.getCreatedOn());
+            }
+        });
+        for (Journal journal : journals) {
             String info = FORMAT_DATETIME.format(journal.getCreatedOn()) + " - " + journal.getUser().getFullName();
             if (!Strings.isNullOrEmpty(journal.getNotes())) {
                 info += "\n" + journal.getNotes();
@@ -494,8 +668,7 @@ public class RedmineHandler extends CommonParamBasedHandler {
     }
 
     private UserTypeMap asUserTypeMap(TimeEntry entry) {
-        UserType userType = ((ListFormat) resultVariableFormat).getComponentUserType(0);
-        UserTypeMap utm = new UserTypeMap(userType);
+        UserTypeMap utm = new UserTypeMap(resultUserTypes.peek());
         utm.put(TimeEntry.DATABASE_ID.getName(), entry.getId());
         utm.put(TimeEntry.HOURS.getName(), entry.getHours());
         utm.put(TimeEntry.COMMENT.getName(), entry.getComment());
@@ -530,8 +703,7 @@ public class RedmineHandler extends CommonParamBasedHandler {
     }
 
     private UserTypeMap asUserTypeMap(TimeEntryActivity activity) {
-        UserType userType = ((ListFormat) resultVariableFormat).getComponentUserType(0);
-        UserTypeMap utm = new UserTypeMap(userType);
+        UserTypeMap utm = new UserTypeMap(resultUserTypes.peek());
         utm.put(ID, activity.getId());
         utm.put(NAME, activity.getName());
         utm.put(DEFAULT, activity.isDefault());
@@ -539,6 +711,7 @@ public class RedmineHandler extends CommonParamBasedHandler {
     }
 
     private void uploadAttachments() throws Exception {
+        @SuppressWarnings("unchecked")
         List<FileVariable> fileList = (List<FileVariable>) parameters.get(INPUT_PARAM_NEW_ATTACHMENTS);
         Set<FileVariable> validFiles = new HashSet<>();
         for (FileVariable file : fileList) {
@@ -617,12 +790,27 @@ public class RedmineHandler extends CommonParamBasedHandler {
     }
     
     private Issue getIssueById(int id) throws RedmineException {
-        return redmineManager.getIssueManager().getIssueById(id, Include.relations);
+        return redmineManager.getIssueManager().getIssueById(id, Include.relations, Include.attachments);
+    }
+
+    private UserTypeMap getParentIssue(int parentId) throws Exception {
+        return asUserTypeMap(redmineManager.getIssueManager().getIssueById(parentId));
+    }
+
+    private List<UserTypeMap> getRelatedIssues(List<Integer> relations) throws Exception {
+        if (relations != null) {
+            List<UserTypeMap> result = Lists.newArrayList();
+            for (int relationId : relations) {
+                result.add(asUserTypeMap(redmineManager.getIssueManager().getIssueById(relationId)));
+            }
+            return result;
+        } else {
+            return null;
+        }
     }
 
     private UserTypeMap asUserTypeMap(Issue issue) throws RedmineException {
-        UserType userType = ((ListFormat) resultVariableFormat).getComponentUserType(0);
-        UserTypeMap utm = new UserTypeMap(userType);
+        UserTypeMap utm = new UserTypeMap(resultUserTypes.peek());
         utm.put(Issue.DATABASE_ID.getName(), issue.getId());
         utm.put(Issue.PARENT_ID.getName(), issue.getParentId());
         utm.put(Issue.PROJECT_ID.getName(), issue.getProjectId());
@@ -657,18 +845,30 @@ public class RedmineHandler extends CommonParamBasedHandler {
             utm.put(Issue.TRACKER.getName() + DOT + ID, tracker.getId());
             utm.put(Issue.TRACKER.getName() + DOT + NAME, tracker.getName());
         }
+        List<Integer> issueToIds = Lists.newArrayList();
         if (issue.getRelations().size() > 0) {
-            List<Integer> issueToIds = Lists.newArrayList();
             for (IssueRelation relation : issue.getRelations()) {
                 issueToIds.add(relation.getIssueId());
             }
-            utm.put(Issue.RELATIONS.getName(), issueToIds);
         }
+        utm.put(Issue.RELATIONS.getName(), issueToIds);
+        if (issue.getCustomFieldByName(CUSTOM_FIELD_PULL_REQUEST) != null) {
+            utm.put(PULL_REQUEST, issue.getCustomFieldByName(CUSTOM_FIELD_PULL_REQUEST).getValue());
+        }
+        List<FileVariable> files = null;
+        for (Attachment attachment : issue.getAttachments()) {
+            byte[] content = redmineManager.getAttachmentManager().downloadAttachmentContent(attachment);
+            if (files == null) {
+                files = Lists.newArrayList();
+            }
+            files.add(new FileVariableImpl(attachment.getFileName(), content, attachment.getContentType()));
+        }
+        utm.put("files", files);
         return utm;
     }
 
     private List<UserTypeMap> createIssue() throws Exception {
-	Issue issue = asIssue(parameters, null);
+        Issue issue = asIssue(parameters, null);
         redmineManager.setOnBehalfOfUser(currentUserLogin);
         Issue newIssue = redmineManager.getIssueManager().createIssue(issue);
         updateRelations(newIssue, parameters);
@@ -735,6 +935,21 @@ public class RedmineHandler extends CommonParamBasedHandler {
         if (trackerName != null) {
             issue.setTracker(project.getTrackerByName(trackerName));
         }
+        value = utm.get(PULL_REQUEST);
+        if (value != null) {
+            Integer id = null;
+            List<CustomFieldDefinition> defs = redmineManager.getCustomFieldManager().getCustomFieldDefinitions();
+            for (CustomFieldDefinition def : defs) {
+                if (CUSTOM_FIELD_PULL_REQUEST.equals(def.getName())) {
+                    id = def.getId();
+                    break;
+                }
+            }
+            if (id != null) {
+                issue.clearCustomFields();
+                issue.addCustomField(CustomFieldFactory.create(id, CUSTOM_FIELD_PULL_REQUEST, (String) value));
+            }
+        }
         return issue;
     }
     
@@ -744,6 +959,7 @@ public class RedmineHandler extends CommonParamBasedHandler {
         if (issue.getId() != null) {
             Object value = utm.get(Issue.RELATIONS.getName());
             if (value != null) {
+                @SuppressWarnings("unchecked")
                 List<Long> utmIssueToIds = (List<Long>) value;
                 List<Long> issueToIds = Lists.newArrayList();
                 for (IssueRelation relation : issue.getRelations()) {
@@ -807,8 +1023,7 @@ public class RedmineHandler extends CommonParamBasedHandler {
     }
 
     private UserTypeMap asUserTypeMap(Tracker tracker) {
-        UserType userType = ((ListFormat) resultVariableFormat).getComponentUserType(0);
-        UserTypeMap utm = new UserTypeMap(userType);
+        UserTypeMap utm = new UserTypeMap(resultUserTypes.peek());
         utm.put(ID, tracker.getId());
         utm.put(NAME, tracker.getName());
         return utm;
@@ -841,8 +1056,7 @@ public class RedmineHandler extends CommonParamBasedHandler {
     }
 
     private UserTypeMap asUserTypeMap(IssueStatus priority) {
-        UserType userType = ((ListFormat) resultVariableFormat).getComponentUserType(0);
-        UserTypeMap utm = new UserTypeMap(userType);
+        UserTypeMap utm = new UserTypeMap(resultUserTypes.peek());
         utm.put(ID, priority.getId());
         utm.put(NAME, priority.getName());
         utm.put(CLOSED, priority.isClosed());
@@ -877,8 +1091,7 @@ public class RedmineHandler extends CommonParamBasedHandler {
     }
 
     private UserTypeMap asUserTypeMap(IssuePriority priority) {
-        UserType userType = ((ListFormat) resultVariableFormat).getComponentUserType(0);
-        UserTypeMap utm = new UserTypeMap(userType);
+        UserTypeMap utm = new UserTypeMap(resultUserTypes.peek());
         utm.put(ID, priority.getId());
         utm.put(NAME, priority.getName());
         utm.put(DEFAULT, priority.isDefault());
@@ -903,8 +1116,7 @@ public class RedmineHandler extends CommonParamBasedHandler {
     }
 
     private UserTypeMap asUserTypeMap(Project project) {
-        UserType userType = ((ListFormat) resultVariableFormat).getComponentUserType(0);
-        UserTypeMap utm = new UserTypeMap(userType);
+        UserTypeMap utm = new UserTypeMap(resultUserTypes.peek());
         utm.put(Project.DATABASE_ID.getName(), project.getId());
         utm.put(Project.STRING_IDENTIFIER.getName(), project.getIdentifier());
         utm.put(Project.NAME.getName(), project.getName());
@@ -952,8 +1164,7 @@ public class RedmineHandler extends CommonParamBasedHandler {
     }
     
     private UserTypeMap asUserTypeMap(User user) {
-        UserType userType = ((ListFormat) resultVariableFormat).getComponentUserType(0);
-        UserTypeMap utm = new UserTypeMap(userType);
+        UserTypeMap utm = new UserTypeMap(resultUserTypes.peek());
         utm.put(User.ID.getName(), user.getId());
         utm.put(User.LOGIN.getName(), user.getLogin());
         Integer status = user.getStatus();
@@ -993,11 +1204,15 @@ public class RedmineHandler extends CommonParamBasedHandler {
     }
 
     private List<UserTypeMap> getActivities() throws Exception {
-        UserType userType = ((ListFormat) resultVariableFormat).getComponentUserType(0);
-        List<VariableDefinition> variableDefinitions = userType.getAttributes();
+        return getActivities(null);
+    }
+
+    private List<UserTypeMap> getActivities(UserType resultUserType) throws Exception {
+        resultUserType = (resultUserType == null ? resultUserTypes.peek() : resultUserType);
+        List<VariableDefinition> variableDefinitions = resultUserType.getAttributes();
         List<UserTypeMap> result = Lists.newArrayList();
         for (Activities activity : Activities.values()) {
-            UserTypeMap userTypeMap = new UserTypeMap(userType);
+            UserTypeMap userTypeMap = new UserTypeMap(resultUserType);
             String firstField = variableDefinitions.get(0).getName();
             userTypeMap.put(firstField, activity.name());
             String secondField = variableDefinitions.get(1).getName();
@@ -1009,37 +1224,43 @@ public class RedmineHandler extends CommonParamBasedHandler {
     }
 
     private enum Activities {
-        getActivities("Получить список действий в Redmine", true),
-        getActivityLabels("Получить список названий действий в Redmine", true),
-        getActivityIdByLabel("Получить идентификатор действия в Redmine по названию", true),
+        getActivities("Получить список действий в Redmine", false),
+        getActivityLabels("Получить список названий действий в Redmine", false),
+        getActivityIdByLabel("Получить идентификатор действия в Redmine по названию", false),
         getCurrentUser("Получить текущего пользователя", true),
         getUserById("Получить пользователя по идентификатору", true),
-        getUsers("Получить список пользователей", true),
+        getUsers("Получить список пользователей", false),
         getUserLogins("Получить список логинов пользователей", false),
-        getProjects("Получить список проектов", true),
+        getProjects("Получить список проектов", false),
         getProjectNames("Получить список названий проектов", false),
-        getIssuePriorities("Получить список приоритетов задач", true),
+        getIssuePriorities("Получить список приоритетов задач", false),
         getIssuePriorityNames("Получить список названий приоритетов задач", false),
-        getStatuses("Получить список статусов задач", true),
+        getStatuses("Получить список статусов задач", false),
         getStatusNames("Получить список названий статусов задач", false),
-        getTrackers("Получить список трекеров задач", true),
+        getTrackers("Получить список трекеров задач", false),
         getTrackerNames("Получить список названий трекеров задач", false),
         createIssue("Создать задачу", true),
         getIssueById("Получить задачу по идентификатору", true),
         updateIssue("Внести изменения в задачу", true),
         deleteIssue("Удалить задачу", true),
         uploadAttachments("Добавить приложения к задаче", true),
-        getTimeEntryActivities("Получить список действий для затрат времени", true),
+        getTimeEntryActivities("Получить список действий для затрат времени", false),
         getTimeEntryActivityNames("Получить список названий действий для затрат времени", false),
         createTimeEntry("Ввести затраченное время", true),
-        getTimeEntry("Получить затраченное время", false),
-        getTimeEntriesForIssue("Получить затраты времени для задачи", true),
+        getTimeEntry("Получить затраченное время", true),
+        getTimeEntriesForIssue("Получить затраты времени для задачи", false),
         getTimeEntries("Получить затраты времени по заданному критерию поиска", true),
-        updateTimeEntry("Изменить затраченное время", false),
-        deleteTimeEntry("Удалить затраченное время", false),
-        createSpentTimeReport("Создать отчёт о затраченном времени", false),
-        getIssueHistory("Получить историю задачи", true),
-        getIssueLabels("Получить список задач", true);
+        updateTimeEntry("Изменить затраченное время", true),
+        deleteTimeEntry("Удалить затраченное время", true),
+        createSpentTimeReport("Создать отчёт о затраченном времени", true),
+        getIssueHistory("Получить историю задачи", false),
+        getIssueLabels("Получить список задач", true),
+        getIssueData("Получить информацию о задаче", true),
+        getIssuesData("Получить базовую информацию для задач", true),
+        getUsersData("Получить информацию о пользователях", true),
+        getProjectsData("Получить информацию о проектах", true),
+        getActivitiesData("Получить информацию о действиях пользователя в Redmine", true),
+        getTimeEntriesData("Получить информацию о действиях для затрат времени", true);
 
         private String label;
         private boolean visible;
