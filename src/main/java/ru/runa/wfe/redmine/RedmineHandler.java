@@ -90,7 +90,8 @@ public class RedmineHandler extends CommonParamBasedHandler {
     private static final String INPUT_PARAM_PARAMS = "params";
     private static final String INPUT_PARAM_EXCEL_FILE = "excelFile";
     private static final String INPUT_PARAM_NEW_ATTACHMENTS = "newAttachments";
-    private static final String OUTPUT_PARAM_RESULT = "result";
+    private static final String OUTPUT_PARAM_RESULT_LIST = "result";
+    private static final String OUTPUT_PARAM_RESULT_ELEMENT = "result-element";
 
     private static final String DOT = ".";
     private static final String ID = "id";
@@ -152,14 +153,22 @@ public class RedmineHandler extends CommonParamBasedHandler {
         parameters = handlerData.getInputParamValue(INPUT_PARAM_PARAMS);
         excelFile = handlerData.getInputParamValue(INPUT_PARAM_EXCEL_FILE);
 
-        if (handlerData.getOutputParams().size() > 0) {
-            resultDef = handlerData.getOutputParamNotNull(OUTPUT_PARAM_RESULT);
-            resultVariable = handlerData.getVariableProvider().getVariable(resultDef.getVariableName());
-            resultVariableDefinition = resultVariable.getDefinition();
-            resultUserTypes.push(((ListFormat) resultVariableDefinition.getFormatNotNull()).getComponentUserType(0));
+        Map<String, ParamDef> outParamDefs = handlerData.getOutputParams();
+        if (outParamDefs.size() > 0) {
+            resultDef = outParamDefs.get(OUTPUT_PARAM_RESULT_LIST);
+            if (resultDef != null) {
+                resultVariable = handlerData.getVariableProvider().getVariable(resultDef.getVariableName());
+                resultVariableDefinition = resultVariable.getDefinition();
+                resultUserTypes.push(((ListFormat) resultVariableDefinition.getFormatNotNull()).getComponentUserType(0));
+            } else {
+                resultDef = outParamDefs.get(OUTPUT_PARAM_RESULT_ELEMENT);
+                resultVariable = handlerData.getVariableProvider().getVariable(resultDef.getVariableName());
+                resultVariableDefinition = resultVariable.getDefinition();
+                resultUserTypes.push(resultVariableDefinition.getUserType());
+            }
         }
 
-        Object result = null;
+        List<?> result = null;
         switch (activity) {
         case getActivities:
             result = getActivities();
@@ -276,7 +285,12 @@ public class RedmineHandler extends CommonParamBasedHandler {
             throw new NotImplementedException("Activity " + activity.name() + " not implemented.");
         }
         if (result != null) {
-            handlerData.setOutputParam(OUTPUT_PARAM_RESULT, result);
+            if (outParamDefs.get(OUTPUT_PARAM_RESULT_LIST) != null) {
+                handlerData.setOutputParam(OUTPUT_PARAM_RESULT_LIST, result);
+            }
+            if (outParamDefs.get(OUTPUT_PARAM_RESULT_ELEMENT) != null) {
+                handlerData.setOutputParam(OUTPUT_PARAM_RESULT_ELEMENT, result.size() > 0 ? result.get(0) : null);
+            }
         }
     }
 
@@ -517,7 +531,7 @@ public class RedmineHandler extends CommonParamBasedHandler {
             name = "Дата начала";
             break;
         }
-        String info = "\nАтрибут [" + name + "]";
+        String info = "Атрибут [" + name + "]";
         if (oldValue == null) {
             info += " добавлен [" + newValue + "]";
         } else {
@@ -537,20 +551,25 @@ public class RedmineHandler extends CommonParamBasedHandler {
             }
         });
         for (Journal journal : journals) {
-            String info = FORMAT_DATETIME.format(journal.getCreatedOn()) + " - " + journal.getUser().getFullName();
+            String info = "<div><span>" + FORMAT_DATETIME.format(journal.getCreatedOn()) + "</span> - <span>" + journal.getUser().getFullName()
+                    + "</span></div>";
             if (!Strings.isNullOrEmpty(journal.getNotes())) {
-                info += "\n" + journal.getNotes();
+                info += journal.getNotes();
             }
             for (JournalDetail detail : journal.getDetails()) {
                 if (detail.getProperty().equals("attachment")) {
-                    info += "\nДобавлен файл " + detail.getNewValue();
+                    info = addLine(info, "Добавлен файл " + detail.getNewValue());
                 } else { // attribute
-                    info += asString(detail);
+                    info = addLine(info, asString(detail));
                 }
             }
             history.add(info);
         }
         return history;
+    }
+
+    private String addLine(String target, String delta) {
+        return target + (target.endsWith("</div>") ? "" : "<br>") + delta;
     }
 
     private List<FileVariable> createSpentTimeReport() throws Exception {
