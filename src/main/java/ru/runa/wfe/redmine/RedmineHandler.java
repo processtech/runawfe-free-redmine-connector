@@ -867,7 +867,7 @@ public class RedmineHandler extends CommonParamBasedHandler {
         List<Integer> issueToIds = Lists.newArrayList();
         if (issue.getRelations().size() > 0) {
             for (IssueRelation relation : issue.getRelations()) {
-                issueToIds.add(relation.getIssueId());
+                issueToIds.add(issue.getId().equals(relation.getIssueToId()) ? relation.getIssueId() : relation.getIssueToId());
             }
         }
         utm.put(Issue.RELATIONS.getName(), issueToIds);
