@@ -450,7 +450,9 @@ public class RedmineHandler extends CommonParamBasedHandler {
     private List<UserTypeMap> createTimeEntry() throws Exception {
         TimeEntry entry = asTimeEntry(parameters, null);
         if (entry.getHours() != null && entry.getHours() > 0) {
+            redmineManager.setOnBehalfOfUser(entry.getUserName());
             entry = redmineManager.getTimeEntryManager().createTimeEntry(entry);
+            redmineManager.setOnBehalfOfUser(null);
             if (resultDef != null) {
                 entry.setHours(0f);
                 List<UserTypeMap> result = Lists.newArrayList(asUserTypeMap(entry));
