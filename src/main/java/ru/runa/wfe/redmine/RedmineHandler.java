@@ -317,10 +317,10 @@ public class RedmineHandler extends CommonParamBasedHandler {
         UserTypeMap result = new UserTypeMap(resultUserType);
         UserTypeMap issueMap = null;
         if (resultUserType.getAttribute(ISSUE_BY_ID) != null) {
-            resultUserTypes.push(((ListFormat) resultUserType.getAttribute(ISSUE_BY_ID).getFormatNotNull()).getComponentUserType(0));
+            resultUserTypes.push(resultUserType.getAttribute(ISSUE_BY_ID).getUserType());
             List<UserTypeMap> issueList = getIssueById();
             issueMap = issueList.get(0);
-            result.put(ISSUE_BY_ID, issueList);
+            result.put(ISSUE_BY_ID, issueMap);
             resultUserTypes.pop();
         } else {
             throw new IllegalStateException("issue id not defined");
