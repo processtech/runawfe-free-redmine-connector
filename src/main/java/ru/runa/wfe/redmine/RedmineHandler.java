@@ -126,6 +126,8 @@ public class RedmineHandler extends CommonParamBasedHandler {
 
     private static final String PULL_REQUEST = "pullRequest";
     private static final String CUSTOM_FIELD_PULL_REQUEST = "Pull request";
+    private static final String COMPLEXITY = "complexity";
+    private static final String CUSTOM_FIELD_COMPLEXITY = "Сложность";
 
     private RedmineManager redmineManager;
     private String currentUserLogin;
@@ -874,6 +876,9 @@ public class RedmineHandler extends CommonParamBasedHandler {
         if (issue.getCustomFieldByName(CUSTOM_FIELD_PULL_REQUEST) != null) {
             utm.put(PULL_REQUEST, issue.getCustomFieldByName(CUSTOM_FIELD_PULL_REQUEST).getValue());
         }
+        if (issue.getCustomFieldByName(CUSTOM_FIELD_COMPLEXITY) != null) {
+            utm.put(COMPLEXITY, issue.getCustomFieldByName(CUSTOM_FIELD_COMPLEXITY).getValue());
+        }
         List<FileVariable> files = null;
         for (Attachment attachment : issue.getAttachments()) {
             byte[] content = redmineManager.getAttachmentManager().downloadAttachmentContent(attachment);
@@ -954,6 +959,7 @@ public class RedmineHandler extends CommonParamBasedHandler {
         if (trackerName != null) {
             issue.setTracker(project.getTrackerByName(trackerName));
         }
+        issue.clearCustomFields();
         value = utm.get(PULL_REQUEST);
         if (value != null) {
             Integer id = null;
@@ -965,8 +971,21 @@ public class RedmineHandler extends CommonParamBasedHandler {
                 }
             }
             if (id != null) {
-                issue.clearCustomFields();
                 issue.addCustomField(CustomFieldFactory.create(id, CUSTOM_FIELD_PULL_REQUEST, (String) value));
+            }
+        }
+        value = utm.get(COMPLEXITY);
+        if (value != null) {
+            Integer id = null;
+            List<CustomFieldDefinition> defs = redmineManager.getCustomFieldManager().getCustomFieldDefinitions();
+            for (CustomFieldDefinition def : defs) {
+                if (CUSTOM_FIELD_COMPLEXITY.equals(def.getName())) {
+                    id = def.getId();
+                    break;
+                }
+            }
+            if (id != null) {
+                issue.addCustomField(CustomFieldFactory.create(id, CUSTOM_FIELD_COMPLEXITY, (String) value));
             }
         }
         return issue;
