@@ -124,8 +124,8 @@ public class RedmineHandler extends CommonParamBasedHandler {
     private static final String PARENT_ISSUE = "parentIssue";
     private static final String ISSUE_BY_ID = "issueById";
 
-    private static final String PULL_REQUEST = "pullRequest";
-    private static final String CUSTOM_FIELD_PULL_REQUEST = "Pull request";
+    private static final String MERGE_REQUEST = "mergeRequest";
+    private static final String CUSTOM_FIELD_MERGE_REQUEST = "Merge request";
     private static final String COMPLEXITY = "complexity";
     private static final String CUSTOM_FIELD_COMPLEXITY = "Сложность";
 
@@ -873,8 +873,8 @@ public class RedmineHandler extends CommonParamBasedHandler {
             }
         }
         utm.put(Issue.RELATIONS.getName(), issueToIds);
-        if (issue.getCustomFieldByName(CUSTOM_FIELD_PULL_REQUEST) != null) {
-            utm.put(PULL_REQUEST, issue.getCustomFieldByName(CUSTOM_FIELD_PULL_REQUEST).getValue());
+        if (issue.getCustomFieldByName(CUSTOM_FIELD_MERGE_REQUEST) != null) {
+            utm.put(MERGE_REQUEST, issue.getCustomFieldByName(CUSTOM_FIELD_MERGE_REQUEST).getValue());
         }
         if (issue.getCustomFieldByName(CUSTOM_FIELD_COMPLEXITY) != null) {
             utm.put(COMPLEXITY, issue.getCustomFieldByName(CUSTOM_FIELD_COMPLEXITY).getValue());
@@ -960,18 +960,18 @@ public class RedmineHandler extends CommonParamBasedHandler {
             issue.setTracker(project.getTrackerByName(trackerName));
         }
         issue.clearCustomFields();
-        value = utm.get(PULL_REQUEST);
+        value = utm.get(MERGE_REQUEST);
         if (value != null) {
             Integer id = null;
             List<CustomFieldDefinition> defs = redmineManager.getCustomFieldManager().getCustomFieldDefinitions();
             for (CustomFieldDefinition def : defs) {
-                if (CUSTOM_FIELD_PULL_REQUEST.equals(def.getName())) {
+                if (CUSTOM_FIELD_MERGE_REQUEST.equals(def.getName())) {
                     id = def.getId();
                     break;
                 }
             }
             if (id != null) {
-                issue.addCustomField(CustomFieldFactory.create(id, CUSTOM_FIELD_PULL_REQUEST, (String) value));
+                issue.addCustomField(CustomFieldFactory.create(id, CUSTOM_FIELD_MERGE_REQUEST, (String) value));
             }
         }
         value = utm.get(COMPLEXITY);
