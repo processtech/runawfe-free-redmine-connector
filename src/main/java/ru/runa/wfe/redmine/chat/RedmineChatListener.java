@@ -1,5 +1,11 @@
 package ru.runa.wfe.redmine.chat;
 
+import com.taskadapter.redmineapi.AttachmentManager;
+import com.taskadapter.redmineapi.IssueManager;
+import com.taskadapter.redmineapi.RedmineException;
+import com.taskadapter.redmineapi.RedmineManager;
+import com.taskadapter.redmineapi.bean.Issue;
+import com.taskadapter.redmineapi.bean.User;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -9,27 +15,22 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
-
-import com.taskadapter.redmineapi.AttachmentManager;
-import com.taskadapter.redmineapi.IssueManager;
-import com.taskadapter.redmineapi.RedmineException;
-import com.taskadapter.redmineapi.RedmineManager;
-import com.taskadapter.redmineapi.bean.Issue;
-import com.taskadapter.redmineapi.bean.User;
+import ru.runa.wfe.chat.ChatListener;
 import ru.runa.wfe.chat.dto.ChatMessageFileDetailDto;
 import ru.runa.wfe.chat.dto.WfChatMessageBroadcast;
 import ru.runa.wfe.chat.dto.broadcast.MessageAddedBroadcast;
-import ru.runa.wfe.chat.listener.CreateMessageListener;
+import ru.runa.wfe.chat.dto.broadcast.MessageDeletedBroadcast;
+import ru.runa.wfe.chat.dto.broadcast.MessageEditedBroadcast;
 import ru.runa.wfe.commons.SystemProperties;
 import ru.runa.wfe.definition.dao.ProcessDefinitionLoader;
 import ru.runa.wfe.execution.ExecutionContext;
 import ru.runa.wfe.execution.Process;
 import ru.runa.wfe.execution.dao.ProcessDao;
-import ru.runa.wfe.lang.ProcessDefinition;
+import ru.runa.wfe.lang.ParsedProcessDefinition;
 
 @Component
-public class RedmineCreateMessageListener implements CreateMessageListener {
-    private static final Logger log = LoggerFactory.getLogger(RedmineCreateMessageListener.class);
+public class RedmineChatListener implements ChatListener {
+    private static final Logger log = LoggerFactory.getLogger(RedmineChatListener.class);
 
     @Autowired
     private ProcessDao processDao;
@@ -42,7 +43,7 @@ public class RedmineCreateMessageListener implements CreateMessageListener {
 
     @Transactional(readOnly = true)
     @Override
-    public void onAction(WfChatMessageBroadcast<MessageAddedBroadcast> wfChatMessageBroadcast) {
+    public void onCreate(WfChatMessageBroadcast<MessageAddedBroadcast> wfChatMessageBroadcast) {
         try {
             writeMessageToRedmine(wfChatMessageBroadcast);
         } catch (RedmineException | IOException ex) {
@@ -81,9 +82,19 @@ public class RedmineCreateMessageListener implements CreateMessageListener {
     }
 
     private Long getIssueId(Long processId) {
-        Process process = processDao.get(processId);
-        ProcessDefinition processDefinition = processDefinitionLoader.getDefinition(process);
+        Process<?> process = processDao.get(processId);
+        ParsedProcessDefinition processDefinition = processDefinitionLoader.getDefinition(process);
         ExecutionContext executionContext = new ExecutionContext(processDefinition, process);
         return (Long) executionContext.getVariableValue("Задача.issueById.id");
+    }
+
+    @Override
+    public void onEdit(WfChatMessageBroadcast<MessageEditedBroadcast> wfChatMessageBroadcast) {
+        // redmine doesn't have edit comment api
+    }
+
+    @Override
+    public void onDelete(WfChatMessageBroadcast<MessageDeletedBroadcast> wfChatMessageBroadcast) {
+        // redmine doesn't have delete comment api
     }
 }
