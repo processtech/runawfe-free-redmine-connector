@@ -55,11 +55,14 @@ public class RedmineChatListener implements ChatListener {
     private void writeMessageToRedmine(WfChatMessageBroadcast<MessageAddedBroadcast> wfChatMessageBroadcast)
             throws RedmineException, IOException {
         String username = wfChatMessageBroadcast.getBroadcast().getAuthor().getName();
+        Long issueId = getIssueId(wfChatMessageBroadcast.getBroadcast().getProcessId());
+        if (issueId == null) {
+            return;
+        }
         if (!userExists(username)) {
             log.warn("The user {} is unknonwn to redmine, ignoring message", username);
             return;
         }
-        Long issueId = getIssueId(wfChatMessageBroadcast.getBroadcast().getProcessId());
         IssueManager issueManager = redmineManager.getIssueManager();
         AttachmentManager attachmentManager = redmineManager.getAttachmentManager();
         Issue issue = issueManager.getIssueById(issueId.intValue());
