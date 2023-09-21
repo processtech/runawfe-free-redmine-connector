@@ -13,6 +13,7 @@ import java.nio.file.Paths;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 import ru.runa.wfe.chat.ChatListener;
@@ -43,10 +44,11 @@ public class RedmineChatListener implements ChatListener {
 
     @Transactional(readOnly = true)
     @Override
+    @Async
     public void onCreate(WfChatMessageBroadcast<MessageAddedBroadcast> wfChatMessageBroadcast) {
         try {
             writeMessageToRedmine(wfChatMessageBroadcast);
-        } catch (RedmineException | IOException ex) {
+        } catch (Exception ex) {
             long messageId = wfChatMessageBroadcast.getBroadcast().getId();
             log.error("Error sending a message to Redmine. Message id: " + messageId, ex);
         }
