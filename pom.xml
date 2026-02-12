@@ -3,7 +3,7 @@
 	xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
 	<modelVersion>4.0.0</modelVersion>
 	<groupId>ru.runa.wfe.redmine</groupId>
-	<artifactId>wfe-bots-redmine</artifactId>
+	<artifactId>runawfe-redmine-connector</artifactId>
 	<version>4-SNAPSHOT</version>
 
 
